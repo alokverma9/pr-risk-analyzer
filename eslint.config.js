@@ -24,7 +24,13 @@ const INTERNAL_DOMAIN_PACKAGES = [
 
 export default defineConfig(
   {
-    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "**/.pnpm-store/**"],
+    ignores: [
+      "**/dist/**",
+      "**/coverage/**",
+      "**/node_modules/**",
+      "**/.pnpm-store/**",
+      "packages/db/src/generated/**",
+    ],
   },
   js.configs.recommended,
   importX.flatConfigs.recommended,
@@ -62,6 +68,19 @@ export default defineConfig(
           "ts-ignore": true,
           "ts-nocheck": true,
           "ts-check": false,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name=/^(?:\\$queryRawUnsafe|\\$executeRawUnsafe)$/]",
+          message:
+            "String-built SQL ($queryRawUnsafe / $executeRawUnsafe) is forbidden (SECURITY D-01). Use Prisma query methods or tagged-template $queryRaw.",
+        },
+        {
+          selector: "Literal[value=/^(?:\\$queryRawUnsafe|\\$executeRawUnsafe)$/]",
+          message:
+            "String-built SQL ($queryRawUnsafe / $executeRawUnsafe) is forbidden (SECURITY D-01). Use Prisma query methods or tagged-template $queryRaw.",
         },
       ],
     },

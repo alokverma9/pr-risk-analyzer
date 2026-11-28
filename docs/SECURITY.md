@@ -97,7 +97,7 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 ### Data
 | ID | Control | Phase | Status |
 |---|---|---|---|
-| D-01 | All DB access via Prisma or **tagged-template** `$queryRaw`; no string-built SQL (lint rule + grep check in CI) | 2 | ⬜ |
+| D-01 | All DB access via Prisma or **tagged-template** `$queryRaw`; no string-built SQL (lint rule + grep check in CI) | 2 | ✅ (`eslint.config.js`, `.github/workflows/ci.yml`) |
 | D-02 | Source code and diffs are **never persisted**; only derived findings | 6 | ⬜ |
 | D-03 | Payload retention job (30 d null, 90 d delete) | 5 | ⬜ |
 | D-04 | DB user for the app has no superuser rights; separate migration role in production | 13 | ⬜ |

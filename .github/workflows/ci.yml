@@ -33,8 +33,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
       - name: Check formatting
         run: pnpm format:check
+
+      - name: Check SQL safety
+        run: |
+          if grep -rnE --exclude-dir=generated --exclude-dir=dist --exclude-dir=node_modules '\$(query|execute)RawUnsafe' apps packages; then
+            echo "Forbidden unsafe raw SQL call detected"
+            exit 1
+          fi
 
       - name: Lint
         run: pnpm lint
@@ -47,3 +57,56 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+  db-and-integration:
+    name: db-and-integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pr_risk_analyzer_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d pr_risk_analyzer_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/pr_risk_analyzer_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Build
+        run: pnpm build
+
+      - name: Deploy migrations on empty DB
+        run: pnpm db:migrate
+
+      - name: Check schema drift
+        run: pnpm --filter @pra/db exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: Seed database
+        run: pnpm db:seed
+
+      - name: Integration tests
+        run: pnpm test:integration
