@@ -1,0 +1,63 @@
+{
+  "name": "pr-risk-analyzer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:infra": "echo 'infra/docker-compose.yml not configured yet (Phase 1)'",
+    "dev": "echo 'apps not configured yet (Phase 1)'",
+    "build": "pnpm -r --if-present build",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix --max-warnings=0",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
+    "typecheck": "tsc -b",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration --passWithNoTests",
+    "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
+    "test:watch": "vitest --project unit",
+    "db:generate": "echo 'packages/db not configured yet (Phase 2)'",
+    "db:migrate": "echo 'packages/db not configured yet (Phase 2)'",
+    "db:seed": "echo 'packages/db not configured yet (Phase 2)'",
+    "eval": "echo 'eval script not configured yet (Phase 8)'",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,mts,cts}": [
+      "eslint --fix --max-warnings=0",
+      "prettier --write"
+    ],
+    "*.{js,mjs,cjs}": [
+      "eslint --fix --max-warnings=0",
+      "prettier --write"
+    ],
+    "*.{json,yml,css,html}": [
+      "prettier --write"
+    ],
+    "!(pnpm-lock).yaml": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-import-x": "4.18.1",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.2",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

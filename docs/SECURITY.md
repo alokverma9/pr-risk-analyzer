@@ -1,0 +1,163 @@
+# Security
+
+This is the **design and verification checklist**. Phase 12 walks every row and sets `Status` to ✅ with a link to the test or config that proves it. A phase may not be closed with a 🟥 item that applies to it.
+
+> Public vulnerability-reporting policy lives in `.github/SECURITY.md` (added in Phase 14).
+
+Related: [AUTH_AND_PERMISSIONS](AUTH_AND_PERMISSIONS.md) · [ARCHITECTURE](ARCHITECTURE.md)
+
+---
+
+## 1. Threat model (STRIDE-lite)
+
+| Threat | Example | Control (see §2) |
+|---|---|---|
+| Spoofing | Forged webhook triggers analyses | S-01, S-02 |
+| Tampering | Modified payload in transit | S-01 |
+| Repudiation | Cannot trace who triggered a run | L-01, L-02 |
+| Information disclosure | Tokens in logs; cross-repo dashboard leaks; private code sent to LLM | L-03, A-03, A-04, D-01..D-03 |
+| Denial of service | Webhook flood; giant diff; tar bomb; ReDoS | R-01..R-05, P-01..P-05 |
+| Elevation of privilege | Prompt injection making the bot act; over-broad App permissions | M-01..M-05, G-01 |
+| Supply chain | Malicious dependency/action | C-01..C-06 |
+
+**Trust boundaries:** (1) Internet → API; (2) PR content (attacker-controlled) → analyzer and LLM; (3) our process → GitHub/LLM; (4) browser → dashboard API.
+
+**Key assumption:** everything in a PR (title, body, branch names, file names, file contents, diffs, commit messages) is **hostile input**, including from forks.
+
+## 2. Control checklist
+
+Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
+
+### Webhook and input handling
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| S-01 | HMAC-SHA256 over raw body, `timingSafeEqual`, length check, GitHub test vector | 3 | ⬜ |
+| S-02 | Signature verified **before** JSON parse; nothing persisted on failure | 3 | ⬜ |
+| S-03 | Body size limit (default 5 MB), content-type must be `application/json` | 3 | ⬜ |
+| S-04 | zod validation of every field read from payloads; unknown fields ignored | 3 | ⬜ |
+| S-05 | Webhook secret rotation supported (current + previous) | 3/12 | ⬜ |
+| S-06 | Idempotent processing (delivery id, run unique key, job id) | 3/5 | ⬜ |
+
+### Rate limiting and DoS
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| R-01 | `@fastify/rate-limit` on all routes per [API_SPEC](API_SPEC.md#6-rate-limits) | 12 | ⬜ |
+| R-02 | Failed-signature throttle per IP | 12 | ⬜ |
+| R-03 | Caps: diff bytes, tarball MB, file count, per-file bytes, graph nodes, impact nodes, parse time budget | 6 | ⬜ |
+| R-04 | Worker concurrency and job timeouts; BullMQ lock duration tuned | 5 | ⬜ |
+| R-05 | Per-repo daily token budget and per-call token caps | 8 | ⬜ |
+
+### Parsing and file handling
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| P-01 | **Never execute** repository code; no `npm install`, no `eval`, no spawning tools from repo config | 6 | ⬜ |
+| P-02 | Tar extraction blocks path traversal (`..`, absolute paths), symlinks/hardlinks, device files; strips leading dir; extracts only allow-listed extensions | 6 | ⬜ |
+| P-03 | Decompression bomb guard: abort stream when extracted bytes exceed cap | 6 | ⬜ |
+| P-04 | Temp dirs created with `mkdtemp`, mode 0700, **always removed in `finally`** (also on crash recovery at boot) | 6 | ⬜ |
+| P-05 | No regex with catastrophic backtracking on untrusted input; reviewed and fuzzed; prefer tree-sitter/AST over regex | 6/12 | ⬜ |
+
+### GitHub integration
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| G-01 | Minimal App permissions and events ([AUTH](AUTH_AND_PERMISSIONS.md#least-privilege-app-permissions)) | 4 | ⬜ |
+| G-02 | **SSRF guard:** outbound GitHub URLs built from IDs and fixed base URL; never fetch URLs from payload fields (`diff_url`, `patch_url`, etc.) | 4/12 | ⬜ |
+| G-03 | Octokit throttling + retry plugins; honor `Retry-After`; secondary rate limit handling | 4 | ⬜ |
+| G-04 | Installation tokens never logged or stored | 4 | ⬜ |
+| G-05 | Ignore events for deleted/suspended installations | 3 | ⬜ |
+
+### LLM and prompt injection
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| M-01 | Untrusted content fenced in delimited blocks; system prompt declares it data | 8 | ⬜ |
+| M-02 | Model has **no tools with side effects**; output only via forced scoring schema | 8 | ⬜ |
+| M-03 | Output validated with zod; **level computed server-side**; scores clamped | 8 | ⬜ |
+| M-04 | Rendered Markdown sanitized: neutralize `@mentions` and `#refs`, strip HTML, no images/remote links except allowlisted dashboard URL, length cap | 9 | ⬜ |
+| M-05 | Injection test corpus in CI (`fixtures/eval/injection/*`) with expected behavior | 12 | ⬜ |
+| M-06 | Secret redaction (patterns for private keys, tokens, `.env`-like lines) before sending diffs to the LLM; redactions counted | 8 | ⬜ |
+| M-07 | Data-handling statement in README (what is sent, to whom, retention) | 14 | ⬜ |
+
+### Authentication, sessions, dashboard
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| A-01 | OAuth `state` + PKCE; user token never stored | 11 | ⬜ |
+| A-02 | Cookie `__Host-session`, `HttpOnly; Secure; SameSite=Lax`; server-side session in Redis with absolute TTL | 11 | ⬜ |
+| A-03 | Authorization on every `/api/v1` route via shared hook; route-table test | 11 | ⬜ |
+| A-04 | Foreign repo/run returns `404`, not `403` | 11 | ⬜ |
+| A-05 | `/metrics` requires bearer token (constant-time compare) | 10 | ⬜ |
+| A-06 | CSRF: SameSite + Origin check on logout | 11 | ⬜ |
+
+### HTTP hardening
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| H-01 | `@fastify/helmet` with strict CSP for the SPA (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy: no-referrer` | 12 | ⬜ |
+| H-02 | No CORS (same-origin only) | 11 | ⬜ |
+| H-03 | Generic error responses; no stack traces; request id included | 3 | ⬜ |
+| H-04 | `trustProxy` configured correctly behind Caddy so IP rate limiting uses the real client IP | 13 | ⬜ |
+
+### Data
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| D-01 | All DB access via Prisma or **tagged-template** `$queryRaw`; no string-built SQL (lint rule + grep check in CI) | 2 | ⬜ |
+| D-02 | Source code and diffs are **never persisted**; only derived findings | 6 | ⬜ |
+| D-03 | Payload retention job (30 d null, 90 d delete) | 5 | ⬜ |
+| D-04 | DB user for the app has no superuser rights; separate migration role in production | 13 | ⬜ |
+| D-05 | TLS to Postgres and Redis in production | 13 | ⬜ |
+
+### Logging
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| L-01 | Structured logs with `requestId`, `deliveryId`, `runId` | 1/3 | ⬜ |
+| L-02 | Audit-style log lines for: signature failure, install changes, login, logout | 3/11 | ⬜ |
+| L-03 | pino `redact` for `authorization`, `cookie`, `*.token`, `*.privateKey`, `*.secret`, `*.password`; unit test proves redaction | 1 | ⬜ |
+
+### Supply chain and CI
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| C-01 | Lockfile committed; `pnpm install --frozen-lockfile` in CI | 0 | ✅ (`pnpm-lock.yaml`, `.github/workflows/ci.yml`) |
+| C-02 | Dependabot for npm, Docker, GitHub Actions | 0 | ✅ (`.github/dependabot.yml`) |
+| C-03 | `pnpm audit --prod` gate (fail on high/critical) | 12 | ⬜ |
+| C-04 | gitleaks pre-commit hook **and** CI scan of full history | 0/12 | 🟦 (pre-commit hook in `.husky/pre-commit`; CI full-history scan in Phase 12) |
+| C-05 | CodeQL (JavaScript/TypeScript) workflow | 12 | ⬜ |
+| C-06 | GitHub Actions pinned to commit SHAs; minimal `permissions:` per workflow | 0/13 | 🟦 (`.github/workflows/ci.yml` pinned + `contents: read`; `release.yml` in Phase 13) |
+| C-07 | Trivy image scan gate (fail on high/critical with fix available) | 13 | ⬜ |
+| C-08 | Branch protection on `main`: PR required, status checks, linear history | 0 | ⬜ |
+
+### Containers and runtime
+| ID | Control | Phase | Status |
+|---|---|---|---|
+| K-01 | Multi-stage builds; final image contains no dev deps, no source maps with secrets, no `.env` | 13 | ⬜ |
+| K-02 | Run as non-root; read-only root filesystem with a tmpfs for temp dirs | 13 | ⬜ |
+| K-03 | No secrets in image layers or build args | 13 | ⬜ |
+| K-04 | Healthcheck defined; resource limits documented | 13 | ⬜ |
+| K-05 | Redis: `noeviction`, AOF on, not exposed publicly, password/TLS in prod; Postgres not exposed publicly | 13 | ⬜ |
+
+## 3. Secrets handling rules
+
+1. Secrets exist only in environment variables injected at runtime (platform secret store) or a git-ignored `.env` for local dev.
+2. `.env.example` lists keys with empty/placeholder values.
+3. `loadConfig()` fails fast on missing/invalid values and **never logs values**.
+4. A leaked secret is treated as compromised: rotate first, then rewrite history only if necessary.
+5. gitleaks runs in `.husky/pre-commit` and in CI on every PR.
+
+## 4. Input validation rules
+
+- Every HTTP boundary (webhook, query params, route params, bodies) has a zod schema; handlers receive typed, parsed data only.
+- Every queue job payload is validated with a zod schema on enqueue **and** on dequeue.
+- Every environment variable is validated at boot.
+- File paths from diffs/tarballs are normalized and checked to be inside the temp root before any filesystem access.
+
+## 5. Pre-release security gate (Phase 12 and each release)
+
+```
+pnpm audit --prod
+gitleaks detect --redact            # full history
+pnpm lint && pnpm typecheck && pnpm test && pnpm test:integration
+trivy image <api-image> && trivy image <worker-image>
+```
+Plus: CodeQL has no open high/critical alerts; manual review of this checklist; load/chaos results recorded.
+
+## 6. Incident basics
+
+- Suspected key leak: rotate key → deploy → revoke old → check GitHub App "Advanced" delivery logs and audit.
+- Suspected abuse of webhook endpoint: check `invalid_signature` rate, tighten rate limits, rotate webhook secret.
+- Runbook steps live in `docs/RUNBOOK.md` (Phase 13).
