@@ -108,7 +108,7 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 |---|---|---|---|
 | L-01 | Structured logs with `requestId`, `deliveryId`, `runId` | 1/3 | ⬜ |
 | L-02 | Audit-style log lines for: signature failure, install changes, login, logout | 3/11 | ⬜ |
-| L-03 | pino `redact` for `authorization`, `cookie`, `*.token`, `*.privateKey`, `*.secret`, `*.password`; unit test proves redaction | 1 | ⬜ |
+| L-03 | pino `redact` for `authorization`, `cookie`, `*.token`, `*.privateKey`, `*.secret`, `*.password`; unit test proves redaction | 1 | ✅ (`packages/shared/src/logger.ts`, `packages/shared/src/logger.test.ts`) |
 
 ### Supply chain and CI
 | ID | Control | Phase | Status |
