@@ -19,7 +19,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration --passWithNoTests",
-    "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
+    "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:watch": "vitest --project unit",
     "db:generate": "pnpm --filter @pra/db db:generate",
     "db:migrate": "pnpm --filter @pra/db db:migrate",

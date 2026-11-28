@@ -24,7 +24,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary", "lcov"],
       include: ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts"],
-      exclude: ["**/*.test.ts", "**/*.int.test.ts", "**/dist/**"],
+      exclude: ["**/*.test.ts", "**/*.int.test.ts", "**/dist/**", "**/generated/**"],
       thresholds: {
         lines: 80,
         branches: 70,
