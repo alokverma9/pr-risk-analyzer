@@ -1,0 +1,23 @@
+{
+  "action": "created",
+  "installation": {
+    "id": 50000001,
+    "account": {
+      "login": "acme",
+      "type": "Organization"
+    }
+  },
+  "repositories": [
+    {
+      "id": 60000001,
+      "full_name": "acme/billing-service",
+      "private": false,
+      "default_branch": "main"
+    },
+    {
+      "id": 60000002,
+      "full_name": "acme/web-portal",
+      "private": true
+    }
+  ]
+}

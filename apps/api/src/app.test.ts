@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -9,8 +10,10 @@ import {
   RateLimitedError,
   UpstreamError,
   ValidationError,
+  WEBHOOK_BODY_LIMIT_BYTES,
 } from "@pra/shared";
 import { type AppFastifyInstance, buildApp, type ReadinessChecks } from "./app.js";
+import { loadWebhookFixtureRaw, signPayload } from "./test/webhook-helpers.js";
 
 const PEM_KIND = "RSA PRIVATE KEY";
 const TEST_PEM = [
@@ -19,7 +22,10 @@ const TEST_PEM = [
   `-----END ${PEM_KIND}-----`,
 ].join("\n");
 
-function makeTestConfig() {
+const TEST_WEBHOOK_SECRET = "test-webhook-secret";
+const TEST_PREVIOUS_SECRET = "test-previous-webhook-secret";
+
+function makeTestConfig(overrides?: { GITHUB_WEBHOOK_SECRET_PREVIOUS?: string }) {
   return loadConfig({
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
@@ -28,7 +34,10 @@ function makeTestConfig() {
     REDIS_URL: "redis://127.0.0.1:6379",
     GITHUB_APP_ID: "123456",
     GITHUB_APP_PRIVATE_KEY: Buffer.from(TEST_PEM, "utf8").toString("base64"),
-    GITHUB_WEBHOOK_SECRET: "test-webhook-secret",
+    GITHUB_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+    ...(overrides?.GITHUB_WEBHOOK_SECRET_PREVIOUS !== undefined
+      ? { GITHUB_WEBHOOK_SECRET_PREVIOUS: overrides.GITHUB_WEBHOOK_SECRET_PREVIOUS }
+      : {}),
     GITHUB_CLIENT_ID: "Iv1.testclientid",
     GITHUB_CLIENT_SECRET: "test-client-secret",
     METRICS_TOKEN: "test-metrics-token",
@@ -36,16 +45,19 @@ function makeTestConfig() {
   });
 }
 
-describe("API skeleton", () => {
+describe("API skeleton and webhook HTTP boundary", () => {
   const apps: AppFastifyInstance[] = [];
 
   afterEach(async () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
-  function createTestApp(readinessChecks?: ReadinessChecks): AppFastifyInstance {
+  function createTestApp(
+    readinessChecks?: ReadinessChecks,
+    overrides?: { GITHUB_WEBHOOK_SECRET_PREVIOUS?: string },
+  ): AppFastifyInstance {
     const app = buildApp({
-      config: makeTestConfig(),
+      config: makeTestConfig(overrides),
       logger: createLogger({ level: "silent" }),
       readinessChecks,
     });
@@ -61,36 +73,49 @@ describe("API skeleton", () => {
     expect(res.json()).toEqual({ status: "ok" });
   });
 
-  it("returns 200 ready for GET /readyz when postgres check succeeds", async () => {
+  it("returns 200 ready for GET /readyz when postgres and redis checks succeed", async () => {
     const app = createTestApp({
       postgres: async () => Promise.resolve(),
+      redis: async () => Promise.resolve(),
     });
     const res = await app.inject({ method: "GET", url: "/readyz" });
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       status: "ready",
-      checks: { postgres: "ok" },
+      checks: { postgres: "ok", redis: "ok" },
     });
   });
 
-  it("returns 503 not_ready for GET /readyz when postgres check fails or is unconfigured", async () => {
+  it("returns 503 not_ready for GET /readyz when postgres or redis check fails or is unconfigured", async () => {
     const unconfiguredApp = createTestApp();
     const unconfiguredRes = await unconfiguredApp.inject({ method: "GET", url: "/readyz" });
     expect(unconfiguredRes.statusCode).toBe(503);
     expect(unconfiguredRes.json()).toEqual({
       status: "not_ready",
-      checks: { postgres: "error" },
+      checks: { postgres: "error", redis: "error" },
     });
 
-    const failingApp = createTestApp({
+    const failingPgApp = createTestApp({
       postgres: async () => Promise.reject(new Error("ECONNREFUSED 127.0.0.1:5432")),
+      redis: async () => Promise.resolve(),
     });
-    const failingRes = await failingApp.inject({ method: "GET", url: "/readyz" });
-    expect(failingRes.statusCode).toBe(503);
-    expect(failingRes.json()).toEqual({
+    const failingPgRes = await failingPgApp.inject({ method: "GET", url: "/readyz" });
+    expect(failingPgRes.statusCode).toBe(503);
+    expect(failingPgRes.json()).toEqual({
       status: "not_ready",
-      checks: { postgres: "error" },
+      checks: { postgres: "error", redis: "ok" },
+    });
+
+    const failingRedisApp = createTestApp({
+      postgres: async () => Promise.resolve(),
+      redis: async () => Promise.reject(new Error("ECONNREFUSED 127.0.0.1:6379")),
+    });
+    const failingRedisRes = await failingRedisApp.inject({ method: "GET", url: "/readyz" });
+    expect(failingRedisRes.statusCode).toBe(503);
+    expect(failingRedisRes.json()).toEqual({
+      status: "not_ready",
+      checks: { postgres: "ok", redis: "error" },
     });
   });
 
@@ -286,5 +311,149 @@ describe("API skeleton", () => {
       status: 429,
       code: ERROR_CODES.RATE_LIMITED,
     });
+  });
+
+  it("enforces content-type, required headers, signature over raw body, and ping on POST /webhooks/github", async () => {
+    const app = createTestApp(undefined, {
+      GITHUB_WEBHOOK_SECRET_PREVIOUS: TEST_PREVIOUS_SECRET,
+    });
+    const pingRaw = loadWebhookFixtureRaw("ping.json");
+
+    // 415 on missing or non-JSON Content-Type
+    const missingCt = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+    });
+    expect(missingCt.statusCode).toBe(415);
+    expect(missingCt.json()).toMatchObject({ code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE });
+
+    const textCt = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: { "content-type": "text/plain" },
+      payload: pingRaw,
+    });
+    expect(textCt.statusCode).toBe(415);
+
+    // 413 on oversize body (> 5 MB)
+    const oversized = Buffer.alloc(WEBHOOK_BODY_LIMIT_BYTES + 1, "a");
+    const oversizeRes = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(oversized, TEST_WEBHOOK_SECRET),
+      },
+      payload: oversized,
+    });
+    expect(oversizeRes.statusCode).toBe(413);
+    expect(oversizeRes.json()).toMatchObject({ code: ERROR_CODES.PAYLOAD_TOO_LARGE });
+
+    // 400 missing_header for absent X-GitHub-Event or X-GitHub-Delivery
+    const missingEvent = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(pingRaw, TEST_WEBHOOK_SECRET),
+      },
+      payload: pingRaw,
+    });
+    expect(missingEvent.statusCode).toBe(400);
+    expect(missingEvent.json()).toMatchObject({ code: ERROR_CODES.MISSING_HEADER });
+
+    const missingDelivery = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "ping",
+        "x-hub-signature-256": signPayload(pingRaw, TEST_WEBHOOK_SECRET),
+      },
+      payload: pingRaw,
+    });
+    expect(missingDelivery.statusCode).toBe(400);
+    expect(missingDelivery.json()).toMatchObject({ code: ERROR_CODES.MISSING_HEADER });
+
+    // 401 invalid_signature when signature header is absent or tampered, even on malformed JSON
+    const emptyBodySigned = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "content-length": "0",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(Buffer.alloc(0), TEST_WEBHOOK_SECRET),
+      },
+    });
+    expect(emptyBodySigned.statusCode).toBe(400);
+    expect(emptyBodySigned.json()).toMatchObject({ code: ERROR_CODES.INVALID_PAYLOAD });
+
+    const malformedBody = Buffer.from("{bad-json", "utf8");
+    const missingSig = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+      },
+      payload: malformedBody,
+    });
+    expect(missingSig.statusCode).toBe(401);
+    expect(missingSig.json()).toMatchObject({ code: ERROR_CODES.INVALID_SIGNATURE });
+
+    // Signed malformed JSON -> passes signature, fails JSON parse with 400
+    const signedMalformed = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(malformedBody, TEST_WEBHOOK_SECRET),
+      },
+      payload: malformedBody,
+    });
+    expect(signedMalformed.statusCode).toBe(400);
+    expect(signedMalformed.json()).toMatchObject({ code: ERROR_CODES.INVALID_PAYLOAD });
+
+    // Signed valid ping with previous rotated secret -> 200 pong
+    const pongRes = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(pingRaw, TEST_PREVIOUS_SECRET),
+      },
+      payload: pingRaw,
+    });
+    expect(pongRes.statusCode).toBe(200);
+    expect(pongRes.json()).toEqual({ status: "pong" });
+  });
+
+  it("returns 503 when db or queue is not configured for non-ping webhook events", async () => {
+    const app = createTestApp();
+    const prRaw = loadWebhookFixtureRaw("pull_request.opened.json");
+    const res = await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "pull_request",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signPayload(prRaw, TEST_WEBHOOK_SECRET),
+      },
+      payload: prRaw,
+    });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ code: ERROR_CODES.SERVICE_UNAVAILABLE });
   });
 });

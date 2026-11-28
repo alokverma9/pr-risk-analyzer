@@ -1,0 +1,34 @@
+{
+  "action": "synchronize",
+  "number": 42,
+  "pull_request": {
+    "title": "Refactor invoice retry backoff",
+    "draft": false,
+    "state": "open",
+    "merged": false,
+    "user": {
+      "login": "octo-dev"
+    },
+    "base": {
+      "ref": "main",
+      "sha": "0000000000000000000000000000000000000001"
+    },
+    "head": {
+      "ref": "feat/invoice-retry",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  "repository": {
+    "id": 60000001,
+    "full_name": "acme/billing-service",
+    "default_branch": "main",
+    "private": false,
+    "owner": {
+      "login": "acme",
+      "type": "Organization"
+    }
+  },
+  "installation": {
+    "id": 50000001
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "action": "removed",
+  "installation": {
+    "id": 50000001,
+    "account": {
+      "login": "acme",
+      "type": "Organization"
+    }
+  },
+  "repositories_added": [],
+  "repositories_removed": [
+    {
+      "id": 60000002,
+      "full_name": "acme/web-portal"
+    }
+  ]
+}
