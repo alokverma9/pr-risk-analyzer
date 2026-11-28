@@ -8,7 +8,7 @@
 
 | Choice | Target | Pinned | Notes |
 |---|---|---|---|
-| Node.js | 24 LTS (`engines.node >= 24`) | `24.22.1` | `.nvmrc` committed (`24`) |
+| Node.js | 24 LTS (`engines.node >= 24`) | `24.22.1` (`@types/node@24.19.4`) | `.nvmrc` committed (`24`) |
 | TypeScript | latest stable 5.x+, `strict` | `6.0.3` | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`; pinned `<6.1.0` for `typescript-eslint` (see ADR-016) |
 | Module system | ESM only (`"type": "module"`, `NodeNext`) | `NodeNext` | No CommonJS in source |
 | Package manager | pnpm via corepack (`packageManager` field) | `12.21.0` | Workspaces, `--frozen-lockfile` in CI |
@@ -75,7 +75,7 @@
 
 | Purpose | Tool | Pinned |
 |---|---|---|
-| Lint | ESLint flat config + `typescript-eslint` (type-aware) + `eslint-plugin-import-x` | `eslint@10.16.0`, `typescript-eslint@8.74.0`, `eslint-plugin-import-x@4.18.1` |
+| Lint | ESLint flat config + `typescript-eslint` (type-aware) + `eslint-plugin-import-x` | `eslint@10.16.0`, `@eslint/js@10.0.1`, `typescript-eslint@8.74.0`, `eslint-plugin-import-x@4.18.1`, `eslint-import-resolver-typescript@4.4.5`, `eslint-config-prettier@10.1.9` |
 | Format | Prettier 3 | `prettier@3.10.1` |
 | Tests | Vitest + `@vitest/coverage-v8` | `vitest@5.1.2`, `@vitest/coverage-v8@5.1.2` |
 | Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | |

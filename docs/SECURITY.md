@@ -113,12 +113,12 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 ### Supply chain and CI
 | ID | Control | Phase | Status |
 |---|---|---|---|
-| C-01 | Lockfile committed; `pnpm install --frozen-lockfile` in CI | 0 | ⬜ |
-| C-02 | Dependabot for npm, Docker, GitHub Actions | 0 | ⬜ |
+| C-01 | Lockfile committed; `pnpm install --frozen-lockfile` in CI | 0 | ✅ (`pnpm-lock.yaml`, `.github/workflows/ci.yml`) |
+| C-02 | Dependabot for npm, Docker, GitHub Actions | 0 | ✅ (`.github/dependabot.yml`) |
 | C-03 | `pnpm audit --prod` gate (fail on high/critical) | 12 | ⬜ |
 | C-04 | gitleaks pre-commit hook **and** CI scan of full history | 0/12 | 🟦 (pre-commit hook in `.husky/pre-commit`; CI full-history scan in Phase 12) |
 | C-05 | CodeQL (JavaScript/TypeScript) workflow | 12 | ⬜ |
-| C-06 | GitHub Actions pinned to commit SHAs; minimal `permissions:` per workflow | 0/13 | ⬜ |
+| C-06 | GitHub Actions pinned to commit SHAs; minimal `permissions:` per workflow | 0/13 | 🟦 (`.github/workflows/ci.yml` pinned + `contents: read`; `release.yml` in Phase 13) |
 | C-07 | Trivy image scan gate (fail on high/critical with fix available) | 13 | ⬜ |
 | C-08 | Branch protection on `main`: PR required, status checks, linear history | 0 | ⬜ |
 
