@@ -1,4 +1,17 @@
 export {
+  createDb,
+  type CreateDbOptions,
+  type Database,
+  type DbClient,
+  type DbConfig,
+  disconnectSingletonDb,
+  fromApiId,
+  getDb,
+  MAX_PG_BIGINT,
+  toApiId,
+} from "./client.js";
+
+export {
   type AnalysisRun,
   DeliveryStatus,
   type ImpactFinding,
@@ -16,3 +29,34 @@ export {
   SkipReason,
   type WebhookDelivery,
 } from "./generated/prisma/client.js";
+
+export * as deliveries from "./repositories/deliveries.js";
+export type { InsertDeliveryInput, MarkDeliveryStatusInput } from "./repositories/deliveries.js";
+
+export * as installations from "./repositories/installations.js";
+export type {
+  SetInstallationStatusInput,
+  UpsertInstallationInput,
+} from "./repositories/installations.js";
+
+export * as repositories from "./repositories/repositories.js";
+export type { UpsertRepositoryInput } from "./repositories/repositories.js";
+
+export * as pullRequests from "./repositories/pull-requests.js";
+export type { UpsertPullRequestInput } from "./repositories/pull-requests.js";
+
+export * as runs from "./repositories/runs.js";
+export type {
+  CreateRunInput,
+  FinishRunInput,
+  ListOrphanedQueuedInput,
+  SupersedeOlderRunsInput,
+  TerminalRunStatus,
+} from "./repositories/runs.js";
+
+export * as usage from "./repositories/usage.js";
+export type {
+  RecordUsageInput,
+  SumTokensSinceInput,
+  TokenUsageTotals,
+} from "./repositories/usage.js";
