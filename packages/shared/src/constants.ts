@@ -11,6 +11,7 @@ export const ERROR_CODES = {
   RATE_LIMITED: "rate_limited",
   SERVICE_UNAVAILABLE: "service_unavailable",
   UNRECOVERABLE_JOB: "unrecoverable_job",
+  DIFF_TOO_LARGE: "diff_too_large",
   INTERNAL_ERROR: "internal_error",
 } as const;
 
@@ -41,6 +42,7 @@ export const DEFAULT_IMPACT_MAX_NODES = 200;
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 export const ANALYZER_VERSION = "0.1.0";
+export const GITHUB_API_BASE_URL = "https://api.github.com";
 export const WEBHOOK_BODY_LIMIT_BYTES = 5 * 1024 * 1024;
 
 export const REDIS_HEALTHCHECK_TIMEOUT_MS = 1_500;
