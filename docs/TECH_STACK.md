@@ -1,0 +1,138 @@
+# Tech Stack
+
+> **Version rule for the agent:** do **not** guess versions. In Phase 0 run `npm view <pkg> version` for each package below, install the latest stable that satisfies the "Target" column, and record the exact version in the **Pinned** column. Lockfile is committed. If a newer major breaks compatibility between libraries (e.g. zod vs. Fastify type provider), pick the compatible set and log it in [DECISIONS](DECISIONS.md).
+
+---
+
+## 1. Runtime and language
+
+| Choice | Target | Pinned | Notes |
+|---|---|---|---|
+| Node.js | 24 LTS (`engines.node >= 24`) | | `.nvmrc` committed |
+| TypeScript | latest stable 5.x+, `strict` | | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` |
+| Module system | ESM only (`"type": "module"`, `NodeNext`) | | No CommonJS in source |
+| Package manager | pnpm via corepack (`packageManager` field) | | Workspaces, `--frozen-lockfile` in CI |
+| Dev runner | `tsx` | | `tsx watch` for dev; compiled `node dist/...` for prod |
+
+## 2. Backend
+
+| Purpose | Library | Target | Pinned |
+|---|---|---|---|
+| HTTP server | `fastify` | 5.x | |
+| Security headers | `@fastify/helmet` | latest | |
+| Rate limiting | `@fastify/rate-limit` | latest | |
+| Cookies | `@fastify/cookie` | latest | |
+| Static (dashboard) | `@fastify/static` | latest | |
+| Validation | `zod` | latest compatible with the type provider | |
+| Zod ↔ Fastify | `fastify-type-provider-zod` | verify zod major compatibility | |
+| Queue | `bullmq` (uses `ioredis`) | 5.x | |
+| Redis client | `ioredis` | version required by BullMQ | |
+| ORM / migrations | `prisma` + `@prisma/client` | latest stable | |
+| Logging | `pino` (+ `pino-pretty` dev only) | latest | |
+| Metrics | `prom-client` | latest | |
+| GitHub | `octokit` (App, throttling, retry, paginate) | latest | |
+| Diff parsing | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest | |
+| Tar extraction | `tar` | latest | |
+| Glob matching | `picomatch` | latest | |
+| LLM | `@anthropic-ai/sdk` | latest | |
+
+## 3. Static analysis
+
+| Purpose | Library | Notes |
+|---|---|---|
+| Parsing | **`web-tree-sitter`** (WASM) | No native compile in Docker/CI. See ADR-005. |
+| Grammars | `.wasm` for `javascript`, `typescript`, `tsx`, `python` | Source: `tree-sitter-wasms` or built with `tree-sitter-cli`. Vendor into `packages/analyzer/grammars/` with a `PROVENANCE.md` (package, version, sha256). Verify ABI compatibility with the installed `web-tree-sitter`. |
+| Graph | own implementation (adjacency maps) | No graph library needed; BFS only |
+
+## 4. Dashboard (`apps/dashboard`)
+
+| Purpose | Library | Target |
+|---|---|---|
+| UI | `react` + `react-dom` | 19.x |
+| Build | `vite` + `@vitejs/plugin-react` | latest |
+| Styling | `tailwindcss` | latest stable, tokens from [DESIGN_SYSTEM](DESIGN_SYSTEM.md) |
+| Routing | `react-router` | latest |
+| Data fetching | `@tanstack/react-query` | 5.x |
+| Charts | `recharts` | latest |
+| Accessible primitives | `@radix-ui/*` (only the ones used) | latest |
+| Fonts | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | self-hosted, no CDN |
+| Icons | `lucide-react` | latest |
+
+## 5. Data and infrastructure
+
+| Component | Choice | Notes |
+|---|---|---|
+| Database | PostgreSQL 17 (>= 16) | `timestamptz` everywhere |
+| Queue store | Redis 7.x | `maxmemory-policy noeviction`, AOF on. **Required by BullMQ.** |
+| Containers | Docker + Compose | multi-stage, non-root |
+| Reverse proxy (prod ref.) | Caddy | automatic TLS |
+| Metrics | Prometheus + Grafana (optional dashboards) | |
+| CI/CD | GitHub Actions | |
+| Registry | GHCR | |
+| Dev webhook tunnel | smee.io (`smee-client`) | |
+
+## 6. Quality tooling
+
+| Purpose | Tool |
+|---|---|
+| Lint | ESLint 9 flat config + `typescript-eslint` (type-aware) |
+| Format | Prettier 3 |
+| Tests | Vitest + `@vitest/coverage-v8` |
+| Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) |
+| HTTP mocking | `msw` (Node) |
+| Component tests | `@testing-library/react`, `vitest-axe` |
+| E2E smoke (optional) | Playwright |
+| Load | `autocannon` |
+| Git hygiene | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional` |
+| Secret scan | `gitleaks` (hook + CI) |
+| Static security | CodeQL, `pnpm audit`, Trivy (images), Dependabot |
+
+## 7. Libraries to **avoid**
+
+| Avoid | Use instead | Reason |
+|---|---|---|
+| `express`, `koa`, `body-parser` | Fastify | Consistency, schema-first, raw body control |
+| `axios`, `node-fetch`, `request` | Octokit / global `fetch` | Fewer deps |
+| `jest`, `mocha` | Vitest | One test runner |
+| `ts-node`, `nodemon` | `tsx` | Faster, ESM-friendly |
+| `bull` (legacy) | `bullmq` | Maintained |
+| `winston`, `bunyan` | `pino` | Speed, redaction |
+| `moment`, full `lodash` | native / small utils | Bundle and maintenance |
+| `typeorm`, `sequelize`, `mongoose` | Prisma | One data layer |
+| native `tree-sitter` bindings | `web-tree-sitter` | Native build pain in CI/Docker |
+| `dotenv` at runtime in prod | env injected by platform; `--env-file` in dev | Avoid hidden config |
+| NestJS, GraphQL, microservice frameworks | plain Fastify modules | Scope control |
+| UI kits (MUI, Chakra), CSS-in-JS runtimes | Tailwind + Radix primitives | Weight and control |
+| `any`, `// @ts-ignore` | `unknown` + narrowing, `@ts-expect-error` with reason | Type safety |
+| `console.log` | `logger` from `packages/shared` | Structured logs |
+
+## 8. Environment variables (canonical list)
+
+Validated at startup by `packages/shared/src/config.ts` (zod); process exits on invalid config. Mirror in `.env.example` (no real values).
+
+| Variable | Used by | Description |
+|---|---|---|
+| `NODE_ENV` | all | `development` / `test` / `production` |
+| `LOG_LEVEL` | all | `info` default |
+| `PORT` | api | default `3000` |
+| `PUBLIC_BASE_URL` | api | external URL (OAuth callback, comment links) |
+| `DATABASE_URL` | api, worker | Postgres connection string |
+| `REDIS_URL` | api, worker | Redis connection string |
+| `GITHUB_APP_ID` | api, worker | numeric App ID |
+| `GITHUB_APP_PRIVATE_KEY` | worker, api | PEM (supports `\n`-escaped or base64) |
+| `GITHUB_WEBHOOK_SECRET` | api | current webhook secret |
+| `GITHUB_WEBHOOK_SECRET_PREVIOUS` | api | optional, for rotation |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | api | App's OAuth credentials (dashboard login) |
+| `SESSION_TTL_HOURS` | api | default `8` |
+| `METRICS_TOKEN` | api, worker | bearer token for `/metrics` |
+| `ANTHROPIC_API_KEY` | worker | LLM key |
+| `LLM_MODEL` | worker | e.g. `claude-sonnet-5-5` (verify availability) |
+| `LLM_MAX_INPUT_TOKENS` | worker | per-call cap |
+| `LLM_MAX_OUTPUT_TOKENS` | worker | per-call cap |
+| `REPO_DAILY_TOKEN_BUDGET` | worker | default per-repo daily budget |
+| `WORKER_CONCURRENCY` | worker | default `4` |
+| `JOB_ATTEMPTS` | worker | default `5` |
+| `MAX_DIFF_BYTES` | worker | default 1 MB |
+| `MAX_TARBALL_MB` | worker | default 100 |
+| `MAX_GRAPH_FILES` | worker | default 20000 |
+| `IMPACT_MAX_DEPTH` / `IMPACT_MAX_NODES` | worker | defaults 3 / 200 |
