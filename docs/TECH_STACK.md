@@ -83,7 +83,7 @@
 | Component tests | `@testing-library/react`, `vitest-axe` | |
 | E2E smoke (optional) | Playwright | |
 | Load | `autocannon` | |
-| Git hygiene | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional` | |
+| Git hygiene | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional` | `husky@9.1.7`, `lint-staged@17.6.2`, `@commitlint/cli@21.2.4`, `@commitlint/config-conventional@21.2.4` |
 | Secret scan | `gitleaks` (hook + CI) | `8.30.1` (local) |
 | Static security | CodeQL, `pnpm audit`, Trivy (images), Dependabot | |
 

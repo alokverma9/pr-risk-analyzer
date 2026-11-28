@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+set -eu
+
+pnpm exec lint-staged
+bash scripts/guard-staged.sh
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is required for pre-commit secret scanning (see README.md)" >&2
+  exit 1
+fi
+
+gitleaks protect --staged --redact
