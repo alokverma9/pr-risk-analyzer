@@ -37,8 +37,11 @@ export const DEFAULT_JOB_ATTEMPTS = 5;
 export const DEFAULT_MAX_DIFF_BYTES = 1_048_576;
 export const DEFAULT_MAX_TARBALL_MB = 100;
 export const DEFAULT_MAX_GRAPH_FILES = 20_000;
+export const DEFAULT_MAX_FILE_BYTES = 1_048_576;
+export const DEFAULT_GRAPH_TIME_BUDGET_MS = 15_000;
 export const DEFAULT_IMPACT_MAX_DEPTH = 3;
 export const DEFAULT_IMPACT_MAX_NODES = 200;
+export const TAR_TEMP_DIR_PREFIX = "pra-repo-";
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 export const ANALYZER_VERSION = "0.1.0";

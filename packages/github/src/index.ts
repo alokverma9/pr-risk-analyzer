@@ -27,6 +27,16 @@ export {
   type GithubRequestMetric,
 } from "./metrics.js";
 export {
+  cleanupStaleTempDirs,
+  createSecureTempDir,
+  type ExtractTarballOptions,
+  type ExtractTarballResult,
+  extractTarballToDir,
+  TarLimitExceededError,
+  TarSecurityError,
+  withExtractedTarball,
+} from "./tar-extract.js";
+export {
   assertPositiveInt,
   assertSafeRef,
   assertSafeSegment,
