@@ -1,0 +1,223 @@
+import { runs, type DbClient } from "@pra/db";
+import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
+import { parsePrAnalysisJob } from "@pra/queue";
+import { ERROR_CODES, type Logger, ValidationError, WORKER_JOB_TIMEOUT_MS } from "@pra/shared";
+import type { Job } from "bullmq";
+import { CodedUnrecoverableError, toBullMqJobError } from "../errors.js";
+import { fetchDiffStage } from "../pipeline/fetch-diff.js";
+import { placeholderStages } from "../pipeline/placeholders.js";
+import { runPipeline } from "../pipeline/runner.js";
+import type { PipelineContext, PipelineStage } from "../pipeline/types.js";
+
+class RunSupersededError extends Error {
+  constructor(runId: string) {
+    super(`Run ${runId} was superseded`);
+    this.name = "RunSupersededError";
+  }
+}
+
+export interface AnalyzePrProcessorDeps {
+  db: DbClient;
+  getInstallationClient: (installationId: bigint) => Promise<GithubInstallationClient>;
+  maxDiffBytes: number;
+  jobTimeoutMs?: number | undefined;
+  stages?: readonly PipelineStage[] | undefined;
+  logger: Logger;
+  now?: (() => Date) | undefined;
+}
+
+function splitRepoFullName(fullName: string): { owner: string; repo: string } {
+  const parts = fullName.split("/");
+  const owner = parts[0];
+  const repo = parts[1];
+  if (parts.length !== 2 || !owner || !repo) {
+    throw new ValidationError(`Invalid repository full_name: ${fullName}`);
+  }
+  return { owner, repo };
+}
+
+function computeQueueWaitMs(queuedAt: Date, startedAt: Date): number {
+  return Math.max(0, startedAt.getTime() - queuedAt.getTime());
+}
+
+function computeDurationMs(startedAt: Date, finishedAt: Date): number {
+  return Math.max(0, finishedAt.getTime() - startedAt.getTime());
+}
+
+/**
+ * Creates the BullMQ processor for `pr-analysis` jobs.
+ * Enforces payload validation, CAS run claiming (including stalled-job reclaim),
+ * stale-head supersede checks, staged execution with timings, and terminal finalization.
+ */
+export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
+  const nowFn = deps.now ?? (() => new Date());
+  const jobTimeoutMs = deps.jobTimeoutMs ?? WORKER_JOB_TIMEOUT_MS;
+  const stages = deps.stages ?? [fetchDiffStage, ...placeholderStages];
+
+  return async function processAnalyzePrJob(job: Job): Promise<void> {
+    let runId: string;
+    try {
+      const payload = parsePrAnalysisJob(job.data);
+      runId = payload.runId;
+    } catch (error: unknown) {
+      throw new CodedUnrecoverableError(
+        error instanceof Error ? error.message : "Invalid job payload",
+        ERROR_CODES.INVALID_PAYLOAD,
+        error,
+      );
+    }
+
+    const log = deps.logger.child({ runId, jobId: job.id });
+    const runContext = await runs.findByIdWithContext(deps.db, runId);
+    if (runContext === null) {
+      log.warn("Analysis run not found; acknowledging job");
+      return;
+    }
+
+    const claimTime = nowFn();
+    let activeRun = await runs.claim(deps.db, runId, claimTime);
+
+    if (activeRun === null) {
+      if (runContext.status === "running") {
+        const isRetryOrStalled =
+          job.attemptsMade > 0 || job.attemptsStarted > 1 || job.stalledCounter > 0;
+        if (!isRetryOrStalled) {
+          log.info("Run already claimed by another worker; acknowledging duplicate job");
+          return;
+        }
+
+        activeRun = await runs.reclaimRunning(deps.db, runId, runContext.attempt);
+        if (activeRun === null) {
+          log.info("Run reclaim lost race; acknowledging job");
+          return;
+        }
+      } else {
+        log.info(
+          { status: runContext.status },
+          "Run is not queued; acknowledging job without processing",
+        );
+        return;
+      }
+    }
+
+    const startedAt = activeRun.startedAt ?? claimTime;
+    const queueWaitMs = computeQueueWaitMs(runContext.queuedAt, startedAt);
+
+    if (runContext.headSha !== runContext.pullRequest.latestHeadSha) {
+      const finishedAt = nowFn();
+      await runs.finish(deps.db, {
+        runId,
+        status: "superseded",
+        finishedAt,
+        queueWaitMs,
+        durationMs: computeDurationMs(startedAt, finishedAt),
+      });
+      log.info(
+        {
+          runHeadSha: runContext.headSha,
+          latestHeadSha: runContext.pullRequest.latestHeadSha,
+        },
+        "Run head SHA is stale; marked superseded",
+      );
+      return;
+    }
+
+    const { owner, repo } = splitRepoFullName(runContext.pullRequest.repository.fullName);
+    const repoLog = log.child({
+      repo: runContext.pullRequest.repository.fullName,
+      prNumber: runContext.pullRequest.number,
+    });
+
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => {
+      controller.abort(new Error(`Job exceeded timeout of ${String(jobTimeoutMs)}ms`));
+    }, jobTimeoutMs);
+    timeoutHandle.unref();
+
+    try {
+      const githubClient = await deps.getInstallationClient(
+        runContext.pullRequest.repository.installationId,
+      );
+
+      const ctx: PipelineContext = {
+        runId,
+        repositoryId: runContext.repositoryId,
+        installationId: runContext.pullRequest.repository.installationId,
+        owner,
+        repo,
+        pullNumber: runContext.pullRequest.number,
+        baseSha: runContext.baseSha,
+        headSha: runContext.headSha,
+        maxDiffBytes: deps.maxDiffBytes,
+        githubClient,
+        logger: repoLog,
+        signal: controller.signal,
+        skippedStages: [],
+      };
+
+      const result = await runPipeline(stages, ctx, {
+        beforeStage: async () => {
+          const latest = await runs.findByIdWithContext(deps.db, runId);
+          if (
+            latest === null ||
+            latest.status === "superseded" ||
+            latest.headSha !== latest.pullRequest.latestHeadSha
+          ) {
+            throw new RunSupersededError(runId);
+          }
+        },
+      });
+
+      const finishedAt = nowFn();
+      await runs.finish(deps.db, {
+        runId,
+        status: "succeeded",
+        finishedAt,
+        queueWaitMs,
+        durationMs: computeDurationMs(startedAt, finishedAt),
+        stageTimings: result.stageTimings,
+      });
+
+      repoLog.info(
+        {
+          queueWaitMs,
+          durationMs: computeDurationMs(startedAt, finishedAt),
+          stageTimings: result.stageTimings,
+          skippedStages: result.skippedStages,
+        },
+        "Analysis run succeeded",
+      );
+    } catch (error: unknown) {
+      if (error instanceof RunSupersededError) {
+        const finishedAt = nowFn();
+        await runs.finish(deps.db, {
+          runId,
+          status: "superseded",
+          finishedAt,
+          queueWaitMs,
+          durationMs: computeDurationMs(startedAt, finishedAt),
+        });
+        repoLog.info("Analysis run superseded mid-pipeline");
+        return;
+      }
+
+      if (error instanceof DiffTooLargeError) {
+        const finishedAt = nowFn();
+        await runs.finish(deps.db, {
+          runId,
+          status: "skipped",
+          skipReason: "diff_too_large",
+          finishedAt,
+          queueWaitMs,
+          durationMs: computeDurationMs(startedAt, finishedAt),
+        });
+        repoLog.info("Analysis run skipped due to diff_too_large");
+        return;
+      }
+
+      throw toBullMqJobError(error);
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  };
+}
