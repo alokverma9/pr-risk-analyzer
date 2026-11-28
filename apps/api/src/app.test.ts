@@ -7,6 +7,7 @@ import {
   loadConfig,
   PROBLEM_TYPE_BASE_URL,
   RateLimitedError,
+  UpstreamError,
   ValidationError,
 } from "@pra/shared";
 import { type AppFastifyInstance, buildApp } from "./app.js";
@@ -168,6 +169,88 @@ describe("API skeleton", () => {
     expect(schemaRes.json()).toMatchObject({
       status: 400,
       code: ERROR_CODES.INVALID_PAYLOAD,
+    });
+  });
+
+  it("maps 5xx AppError, response serialization errors, and Fastify 4xx errors to problem+json", async () => {
+    const app = createTestApp();
+
+    app.get("/upstream-down", () => {
+      throw new UpstreamError("Redis connection failed");
+    });
+    app.get(
+      "/bad-response",
+      {
+        schema: {
+          response: {
+            200: z.object({ requiredField: z.string() }),
+          },
+        },
+      },
+      () => ({ wrongField: 123 }),
+    );
+    app.post("/echo", { bodyLimit: 16 }, () => ({ ok: true }));
+    app.get("/fastify-rate-limit", () => {
+      const error = new Error("Too many") as Error & { statusCode: number };
+      error.statusCode = 429;
+      throw error;
+    });
+
+    const upstreamRes = await app.inject({ method: "GET", url: "/upstream-down" });
+    expect(upstreamRes.statusCode).toBe(503);
+    expect(upstreamRes.json()).toMatchObject({
+      status: 503,
+      code: ERROR_CODES.SERVICE_UNAVAILABLE,
+    });
+
+    const serializationRes = await app.inject({ method: "GET", url: "/bad-response" });
+    expect(serializationRes.statusCode).toBe(500);
+    expect(serializationRes.json()).toMatchObject({
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+    });
+
+    const malformedJsonRes = await app.inject({
+      method: "POST",
+      url: "/echo",
+      headers: { "content-type": "application/json" },
+      payload: "{not-valid-json",
+    });
+    expect(malformedJsonRes.statusCode).toBe(400);
+    expect(malformedJsonRes.json()).toMatchObject({
+      status: 400,
+      code: ERROR_CODES.INVALID_PAYLOAD,
+    });
+
+    const unsupportedTypeRes = await app.inject({
+      method: "POST",
+      url: "/echo",
+      headers: { "content-type": "application/xml" },
+      payload: "<xml/>",
+    });
+    expect(unsupportedTypeRes.statusCode).toBe(415);
+    expect(unsupportedTypeRes.json()).toMatchObject({
+      status: 415,
+      code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
+    });
+
+    const tooLargeRes = await app.inject({
+      method: "POST",
+      url: "/echo",
+      headers: { "content-type": "application/json" },
+      payload: JSON.stringify({ data: "x".repeat(64) }),
+    });
+    expect(tooLargeRes.statusCode).toBe(413);
+    expect(tooLargeRes.json()).toMatchObject({
+      status: 413,
+      code: ERROR_CODES.PAYLOAD_TOO_LARGE,
+    });
+
+    const rateRes = await app.inject({ method: "GET", url: "/fastify-rate-limit" });
+    expect(rateRes.statusCode).toBe(429);
+    expect(rateRes.json()).toMatchObject({
+      status: 429,
+      code: ERROR_CODES.RATE_LIMITED,
     });
   });
 });
