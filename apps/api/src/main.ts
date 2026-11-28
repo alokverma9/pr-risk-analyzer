@@ -1,0 +1,63 @@
+import { createLogger, DEFAULT_SHUTDOWN_TIMEOUT_MS, loadConfig, type Logger } from "@pra/shared";
+import { buildApp } from "./app.js";
+
+function installShutdownHandlers(closeServer: () => Promise<void>, logger: Logger): void {
+  let isShuttingDown = false;
+
+  const handleSignal = (signal: NodeJS.Signals): void => {
+    if (isShuttingDown) {
+      return;
+    }
+    isShuttingDown = true;
+    logger.info({ signal }, "Received shutdown signal, closing API server");
+
+    const forceTimer = setTimeout(() => {
+      logger.error("Graceful shutdown timed out, forcing exit");
+      process.exit(1);
+    }, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    forceTimer.unref();
+
+    void closeServer()
+      .then(() => {
+        clearTimeout(forceTimer);
+        logger.info("API server closed cleanly");
+        process.exit(0);
+      })
+      .catch((error: unknown) => {
+        clearTimeout(forceTimer);
+        logger.error({ err: error }, "Failed to close API server cleanly");
+        process.exit(1);
+      });
+  };
+
+  process.on("SIGTERM", () => {
+    handleSignal("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    handleSignal("SIGINT");
+  });
+}
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+  const logger = createLogger({
+    level: config.LOG_LEVEL,
+    pretty: config.NODE_ENV === "development",
+  });
+
+  const app = buildApp({ config, logger });
+  installShutdownHandlers(() => app.close(), logger);
+
+  await app.listen({
+    host: "0.0.0.0",
+    port: config.PORT,
+  });
+
+  logger.info({ port: config.PORT, env: config.NODE_ENV }, "API server listening");
+}
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "Unknown startup error";
+  process.stderr.write(`API startup failed: ${message}\n`);
+  process.exit(1);
+});

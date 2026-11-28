@@ -18,13 +18,13 @@
 
 | Purpose | Library | Target | Pinned |
 |---|---|---|---|
-| HTTP server | `fastify` | 5.x | |
+| HTTP server | `fastify` | 5.x | `5.12.8` |
 | Security headers | `@fastify/helmet` | latest | |
 | Rate limiting | `@fastify/rate-limit` | latest | |
 | Cookies | `@fastify/cookie` | latest | |
 | Static (dashboard) | `@fastify/static` | latest | |
 | Validation | `zod` | latest compatible with the type provider | `4.6.7` |
-| Zod ↔ Fastify | `fastify-type-provider-zod` | verify zod major compatibility | |
+| Zod ↔ Fastify | `fastify-type-provider-zod` | verify zod major compatibility | `7.0.0` |
 | Queue | `bullmq` (uses `ioredis`) | 5.x | |
 | Redis client | `ioredis` | version required by BullMQ | |
 | ORM / migrations | `prisma` + `@prisma/client` | latest stable | |

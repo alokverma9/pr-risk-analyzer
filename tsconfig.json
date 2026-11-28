@@ -5,5 +5,5 @@
     "noEmit": true
   },
   "include": ["vitest.config.ts", "test/**/*.ts"],
-  "references": [{ "path": "./packages/shared" }]
+  "references": [{ "path": "./packages/shared" }, { "path": "./apps/api" }]
 }
