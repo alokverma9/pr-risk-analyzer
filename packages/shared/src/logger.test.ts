@@ -1,6 +1,6 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createChildLogger, createLogger } from "./logger.js";
+import { createChildLogger, createLogger } from "./index.js";
 
 function createMemoryLogStream(): { stream: Writable; lines: () => Record<string, unknown>[] } {
   const chunks: string[] = [];
@@ -110,5 +110,21 @@ describe("createLogger", () => {
       msg: "pipeline started",
     });
     expect(entry).not.toHaveProperty("ignoredUndefined");
+  });
+
+  it("supports custom base bindings and pretty transport option", () => {
+    const { stream, lines } = createMemoryLogStream();
+    const loggerWithBase = createLogger({
+      level: "debug",
+      base: { service: "api" },
+      destination: stream,
+    });
+    loggerWithBase.debug("booted");
+
+    const parsed = lines();
+    expect(parsed[0]).toMatchObject({ service: "api", msg: "booted" });
+
+    const prettyLogger = createLogger({ level: "silent", pretty: true });
+    expect(prettyLogger.level).toBe("silent");
   });
 });
