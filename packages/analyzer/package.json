@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "picomatch": "4.0.7",
-    "web-tree-sitter": "0.27.2"
+    "web-tree-sitter": "0.27.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/picomatch": "4.0.3"

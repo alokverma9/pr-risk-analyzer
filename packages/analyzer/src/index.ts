@@ -40,6 +40,35 @@ export {
   type TsConfigEntry,
 } from "./resolver.js";
 export {
+  buildAnalysisSignals,
+  parseAnalysisSignals,
+  analysisSignalsSchema,
+  breakingChangeFindingSchema,
+  ANALYSIS_SIGNALS_SCHEMA_VERSION,
+  type AnalysisSignals,
+  type BuildAnalysisSignalsInput,
+} from "./signals.js";
+export {
+  COVERED_BY_EXISTING_TESTS_NOTE,
+  detectCoverageGaps,
+  type CoverageGapResult,
+  type DetectCoverageGapsInput,
+  type ExistingTestCoverageItem,
+} from "./coverage-gaps.js";
+export {
+  diffExportedSurfaces,
+  type BreakingChangeFinding,
+  type BreakingChangeKind,
+} from "./surface-diff.js";
+export {
+  extractExportedSurface,
+  type ExportedSurface,
+  type ExportedSymbol,
+  type ExportedSymbolKind,
+  type FunctionOverload,
+  type SurfaceParam,
+} from "./surface-extractor.js";
+export {
   createTreeSitterRegistry,
   getLanguageForFile,
   type SupportedLanguage,
