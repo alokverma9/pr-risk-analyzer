@@ -1,0 +1,32 @@
+{
+  "name": "pr-risk-analyzer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:infra": "echo 'infra/docker-compose.yml not configured yet (Phase 1)'",
+    "dev": "echo 'apps not configured yet (Phase 1)'",
+    "build": "pnpm -r --if-present build",
+    "lint": "echo 'eslint not configured yet'",
+    "lint:fix": "echo 'eslint not configured yet'",
+    "format": "echo 'prettier not configured yet'",
+    "format:check": "echo 'prettier not configured yet'",
+    "typecheck": "tsc --version",
+    "test": "echo 'vitest not configured yet'",
+    "test:integration": "echo 'vitest not configured yet'",
+    "test:coverage": "echo 'vitest not configured yet'",
+    "db:generate": "echo 'packages/db not configured yet (Phase 2)'",
+    "db:migrate": "echo 'packages/db not configured yet (Phase 2)'",
+    "db:seed": "echo 'packages/db not configured yet (Phase 2)'",
+    "eval": "echo 'eval script not configured yet (Phase 8)'"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}

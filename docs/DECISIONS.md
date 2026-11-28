@@ -110,3 +110,10 @@ Template:
 - **Alternatives:** Squash merges (hide the incremental story); direct commits to `main` (no review trail).
 
 <!-- Agent: append new ADRs below this line -->
+
+## ADR-016: Pin TypeScript 6.0.3 (below 7.x) for ESLint tooling compatibility
+- **Status:** Accepted · **Date:** 2026-11-28
+- **Context:** `typescript@7.0.2` is published as `latest`, while `typescript-eslint@8.74.0` declares `peerDependencies.typescript: ">=4.8.4 <6.1.0"`.
+- **Decision:** Pin `typescript@6.0.3` (with `@types/node@24.19.4`), satisfying the spec's `5.x+` target and `typescript-eslint` peer constraints.
+- **Alternatives:** Upgrade to an alpha/canary `typescript-eslint` (unstable) or stay on `5.9.3` (older than `6.0.3`).
+- **Consequences:** Clean type-aware ESLint support without peer dependency overrides; revisit once `typescript-eslint` supports TypeScript 7.x.

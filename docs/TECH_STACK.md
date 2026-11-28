@@ -8,11 +8,11 @@
 
 | Choice | Target | Pinned | Notes |
 |---|---|---|---|
-| Node.js | 24 LTS (`engines.node >= 24`) | | `.nvmrc` committed |
-| TypeScript | latest stable 5.x+, `strict` | | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` |
-| Module system | ESM only (`"type": "module"`, `NodeNext`) | | No CommonJS in source |
-| Package manager | pnpm via corepack (`packageManager` field) | | Workspaces, `--frozen-lockfile` in CI |
-| Dev runner | `tsx` | | `tsx watch` for dev; compiled `node dist/...` for prod |
+| Node.js | 24 LTS (`engines.node >= 24`) | `24.22.1` | `.nvmrc` committed (`24`) |
+| TypeScript | latest stable 5.x+, `strict` | `6.0.3` | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`; pinned `<6.1.0` for `typescript-eslint` (see ADR-016) |
+| Module system | ESM only (`"type": "module"`, `NodeNext`) | `NodeNext` | No CommonJS in source |
+| Package manager | pnpm via corepack (`packageManager` field) | `12.21.0` | Workspaces, `--frozen-lockfile` in CI |
+| Dev runner | `tsx` | `4.23.15` | `tsx watch` for dev; compiled `node dist/...` for prod |
 
 ## 2. Backend
 
