@@ -11,10 +11,10 @@
     "dev:infra": "echo 'infra/docker-compose.yml not configured yet (Phase 1)'",
     "dev": "echo 'apps not configured yet (Phase 1)'",
     "build": "pnpm -r --if-present build",
-    "lint": "echo 'eslint not configured yet'",
-    "lint:fix": "echo 'eslint not configured yet'",
-    "format": "echo 'prettier not configured yet'",
-    "format:check": "echo 'prettier not configured yet'",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix --max-warnings=0",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
     "typecheck": "tsc --version",
     "test": "echo 'vitest not configured yet'",
     "test:integration": "echo 'vitest not configured yet'",
@@ -25,8 +25,15 @@
     "eval": "echo 'eval script not configured yet (Phase 8)'"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-import-x": "4.18.1",
+    "prettier": "3.10.1",
     "tsx": "4.23.15",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }

@@ -73,19 +73,19 @@
 
 ## 6. Quality tooling
 
-| Purpose | Tool |
-|---|---|
-| Lint | ESLint 9 flat config + `typescript-eslint` (type-aware) |
-| Format | Prettier 3 |
-| Tests | Vitest + `@vitest/coverage-v8` |
-| Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) |
-| HTTP mocking | `msw` (Node) |
-| Component tests | `@testing-library/react`, `vitest-axe` |
-| E2E smoke (optional) | Playwright |
-| Load | `autocannon` |
-| Git hygiene | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional` |
-| Secret scan | `gitleaks` (hook + CI) |
-| Static security | CodeQL, `pnpm audit`, Trivy (images), Dependabot |
+| Purpose | Tool | Pinned |
+|---|---|---|
+| Lint | ESLint flat config + `typescript-eslint` (type-aware) + `eslint-plugin-import-x` | `eslint@10.16.0`, `typescript-eslint@8.74.0`, `eslint-plugin-import-x@4.18.1` |
+| Format | Prettier 3 | `prettier@3.10.1` |
+| Tests | Vitest + `@vitest/coverage-v8` | |
+| Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | |
+| HTTP mocking | `msw` (Node) | |
+| Component tests | `@testing-library/react`, `vitest-axe` | |
+| E2E smoke (optional) | Playwright | |
+| Load | `autocannon` | |
+| Git hygiene | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional` | |
+| Secret scan | `gitleaks` (hook + CI) | `8.30.1` (local) |
+| Static security | CodeQL, `pnpm audit`, Trivy (images), Dependabot | |
 
 ## 7. Libraries to **avoid**
 
