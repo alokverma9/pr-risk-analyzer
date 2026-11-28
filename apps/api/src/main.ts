@@ -1,4 +1,10 @@
 import { createDb } from "@pra/db";
+import {
+  closeRedisConnection,
+  createPrAnalysisQueue,
+  createProducerRedisConnection,
+  pingRedis,
+} from "@pra/queue";
 import { createLogger, DEFAULT_SHUTDOWN_TIMEOUT_MS, loadConfig, type Logger } from "@pra/shared";
 import { buildApp } from "./app.js";
 
@@ -46,17 +52,24 @@ async function main(): Promise<void> {
     pretty: config.NODE_ENV === "development",
   });
   const db = createDb(config, { logger });
+  const redis = createProducerRedisConnection(config, logger);
+  const queue = createPrAnalysisQueue(redis, { attempts: config.JOB_ATTEMPTS });
 
   const app = buildApp({
     config,
     logger,
+    db: db.client,
+    queue,
     readinessChecks: {
       postgres: () => db.ping(),
+      redis: () => pingRedis(redis),
     },
   });
 
   installShutdownHandlers(async () => {
     await app.close();
+    await queue.close();
+    await closeRedisConnection(redis);
     await db.disconnect();
   }, logger);
 
