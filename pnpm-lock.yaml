@@ -261,6 +261,40 @@ importers:
         specifier: 12.2.2
         version: 12.2.2(bare-buffer@3.7.3)
 
+  apps/worker:
+    dependencies:
+      '@pra/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@pra/github':
+        specifier: workspace:*
+        version: link:../../packages/github
+      '@pra/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
+      '@pra/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      bullmq:
+        specifier: 5.81.6
+        version: 5.81.6
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testcontainers/postgresql':
+        specifier: 12.2.2
+        version: 12.2.2(bare-buffer@3.7.3)
+      '@testcontainers/redis':
+        specifier: 12.2.2
+        version: 12.2.2(bare-buffer@3.7.3)
+      msw:
+        specifier: 3.0.8
+        version: 3.0.8(@types/node@24.19.4)(typescript@6.0.3)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      testcontainers:
+        specifier: 12.2.2
+        version: 12.2.2(bare-buffer@3.7.3)
+
   packages/db:
     dependencies:
       '@pra/shared':
