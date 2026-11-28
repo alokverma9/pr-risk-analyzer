@@ -3,7 +3,12 @@ packages:
   - "packages/*"
 verifyDepsBeforeRun: false
 allowBuilds:
+  "@prisma/engines": true
+  cpu-features: false
   esbuild: true
+  prisma: true
+  protobufjs: false
+  ssh2: false
 minimumReleaseAgeExclude:
   - "@eslint/config-array@0.23.7"
   - eslint-config-prettier@10.1.9

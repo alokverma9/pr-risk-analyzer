@@ -1,0 +1,212 @@
+generator client {
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum InstallationStatus {
+  active
+  suspended
+  deleted
+}
+
+enum DeliveryStatus {
+  received
+  enqueued
+  ignored
+  processed
+  failed
+}
+
+enum RunStatus {
+  queued
+  running
+  succeeded
+  failed
+  skipped
+  superseded
+}
+
+enum SkipReason {
+  draft
+  no_supported_files
+  budget_exceeded
+  diff_too_large
+  stale
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  critical
+}
+
+enum LlmCallStatus {
+  ok
+  invalid_output
+  error
+}
+
+model Installation {
+  id           BigInt             @id
+  accountLogin String             @map("account_login")
+  accountType  String             @map("account_type")
+  status       InstallationStatus @default(active)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  repositories Repository[]
+
+  @@map("installations")
+}
+
+model Repository {
+  id               BigInt        @id
+  installationId   BigInt        @map("installation_id")
+  fullName         String        @map("full_name")
+  defaultBranch    String        @map("default_branch")
+  isPrivate        Boolean       @map("is_private")
+  isActive         Boolean       @default(true) @map("is_active")
+  dailyTokenBudget Int?          @map("daily_token_budget")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  installation     Installation  @relation(fields: [installationId], references: [id])
+  pullRequests     PullRequest[]
+  usage            LlmUsage[]
+
+  @@index([installationId])
+  @@index([fullName])
+  @@map("repositories")
+}
+
+model WebhookDelivery {
+  deliveryId     String         @id @map("delivery_id") @db.Uuid
+  event          String
+  action         String?
+  installationId BigInt?        @map("installation_id")
+  repositoryId   BigInt?        @map("repository_id")
+  payloadSha256  String         @map("payload_sha256") @db.Char(64)
+  payload        Json?
+  status         DeliveryStatus @default(received)
+  errorMessage   String?        @map("error_message")
+  receivedAt     DateTime       @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt    DateTime?      @map("processed_at") @db.Timestamptz(6)
+  runs           AnalysisRun[]
+
+  @@index([receivedAt])
+  @@index([status, receivedAt])
+  @@map("webhook_deliveries")
+}
+
+model PullRequest {
+  id            String        @id @default(uuid()) @db.Uuid
+  repositoryId  BigInt        @map("repository_id")
+  number        Int
+  title         String
+  authorLogin   String        @map("author_login")
+  baseRef       String        @map("base_ref")
+  headRef       String        @map("head_ref")
+  latestHeadSha String        @map("latest_head_sha") @db.Char(40)
+  state         String
+  isDraft       Boolean       @map("is_draft")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  repository    Repository    @relation(fields: [repositoryId], references: [id])
+  runs          AnalysisRun[]
+
+  @@unique([repositoryId, number])
+  @@map("pull_requests")
+}
+
+model AnalysisRun {
+  id                String           @id @default(uuid()) @db.Uuid
+  pullRequestId     String           @map("pull_request_id") @db.Uuid
+  repositoryId      BigInt           @map("repository_id")
+  headSha           String           @map("head_sha") @db.Char(40)
+  baseSha           String           @map("base_sha") @db.Char(40)
+  triggerDeliveryId String?          @map("trigger_delivery_id") @db.Uuid
+  status            RunStatus        @default(queued)
+  skipReason        SkipReason?      @map("skip_reason")
+  attempt           Int              @default(0)
+  errorCode         String?          @map("error_code")
+  errorMessage      String?          @map("error_message")
+  queuedAt          DateTime         @default(now()) @map("queued_at") @db.Timestamptz(6)
+  enqueuedAt        DateTime?        @map("enqueued_at") @db.Timestamptz(6)
+  startedAt         DateTime?        @map("started_at") @db.Timestamptz(6)
+  finishedAt        DateTime?        @map("finished_at") @db.Timestamptz(6)
+  queueWaitMs       Int?             @map("queue_wait_ms")
+  durationMs        Int?             @map("duration_ms")
+  stageTimings      Json?            @map("stage_timings")
+  signals           Json?
+  analyzerVersion   String           @map("analyzer_version")
+  commentId         BigInt?          @map("comment_id")
+  pullRequest       PullRequest      @relation(fields: [pullRequestId], references: [id])
+  delivery          WebhookDelivery? @relation(fields: [triggerDeliveryId], references: [deliveryId])
+  assessment        RiskAssessment?
+  impact            ImpactFinding[]
+  usage             LlmUsage[]
+
+  @@unique([pullRequestId, headSha])
+  @@index([repositoryId, queuedAt(sort: Desc)])
+  @@index([status, queuedAt])
+  @@map("analysis_runs")
+}
+
+model ImpactFinding {
+  id           BigInt      @id @default(autoincrement())
+  runId        String      @map("run_id") @db.Uuid
+  changedFile  String      @map("changed_file")
+  impactedFile String      @map("impacted_file")
+  depth        Int
+  isTest       Boolean     @default(false) @map("is_test")
+  run          AnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@map("impact_findings")
+}
+
+model RiskAssessment {
+  id              String      @id @default(uuid()) @db.Uuid
+  runId           String      @unique @map("run_id") @db.Uuid
+  score           Int
+  level           RiskLevel
+  confidence      Decimal     @db.Decimal(3, 2)
+  summary         String
+  categories      Json
+  reasons         Json
+  recommendations Json
+  truncated       Boolean     @default(false)
+  promptVersion   String      @map("prompt_version")
+  schemaVersion   Int         @map("schema_version")
+  model           String
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  run             AnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("risk_assessments")
+}
+
+model LlmUsage {
+  id            BigInt        @id @default(autoincrement())
+  runId         String        @map("run_id") @db.Uuid
+  repositoryId  BigInt        @map("repository_id")
+  provider      String
+  model         String
+  promptVersion String        @map("prompt_version")
+  attempt       Int
+  inputTokens   Int           @map("input_tokens")
+  outputTokens  Int           @map("output_tokens")
+  costUsd       Decimal       @map("cost_usd") @db.Decimal(12, 6)
+  latencyMs     Int           @map("latency_ms")
+  status        LlmCallStatus
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  run           AnalysisRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  repository    Repository    @relation(fields: [repositoryId], references: [id])
+
+  @@index([repositoryId, createdAt])
+  @@index([runId])
+  @@map("llm_usage")
+}

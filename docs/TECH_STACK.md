@@ -27,7 +27,7 @@
 | Zod ↔ Fastify | `fastify-type-provider-zod` | verify zod major compatibility | `7.0.0` |
 | Queue | `bullmq` (uses `ioredis`) | 5.x | |
 | Redis client | `ioredis` | version required by BullMQ | |
-| ORM / migrations | `prisma` + `@prisma/client` | latest stable | |
+| ORM / migrations | `prisma` + `@prisma/client` | latest stable | `prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`, `pg@8.23.1` |
 | Logging | `pino` (+ `pino-pretty` dev only) | latest | `pino@10.4.0`, `pino-pretty@13.2.0` |
 | Metrics | `prom-client` | latest | |
 | GitHub | `octokit` (App, throttling, retry, paginate) | latest | |
@@ -78,7 +78,7 @@
 | Lint | ESLint flat config + `typescript-eslint` (type-aware) + `eslint-plugin-import-x` | `eslint@10.16.0`, `@eslint/js@10.0.1`, `typescript-eslint@8.74.0`, `eslint-plugin-import-x@4.18.1`, `eslint-import-resolver-typescript@4.4.5`, `eslint-config-prettier@10.1.9` |
 | Format | Prettier 3 | `prettier@3.10.1` |
 | Tests | Vitest + `@vitest/coverage-v8` | `vitest@5.1.2`, `@vitest/coverage-v8@5.1.2` |
-| Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | |
+| Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | `testcontainers@12.2.2`, `@testcontainers/postgresql@12.2.2` |
 | HTTP mocking | `msw` (Node) | |
 | Component tests | `@testing-library/react`, `vitest-axe` | |
 | E2E smoke (optional) | Playwright | |

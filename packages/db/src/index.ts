@@ -1,0 +1,18 @@
+export {
+  type AnalysisRun,
+  DeliveryStatus,
+  type ImpactFinding,
+  type Installation,
+  InstallationStatus,
+  LlmCallStatus,
+  type LlmUsage,
+  Prisma,
+  PrismaClient,
+  type PullRequest,
+  type Repository,
+  type RiskAssessment,
+  RiskLevel,
+  RunStatus,
+  SkipReason,
+  type WebhookDelivery,
+} from "./generated/prisma/client.js";

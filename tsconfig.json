@@ -4,6 +4,10 @@
     "composite": false,
     "noEmit": true
   },
-  "include": ["vitest.config.ts", "test/**/*.ts"],
-  "references": [{ "path": "./packages/shared" }, { "path": "./apps/api" }]
+  "include": ["vitest.config.ts", "test/**/*.ts", "packages/db/prisma.config.ts"],
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/db" },
+    { "path": "./apps/api" }
+  ]
 }
