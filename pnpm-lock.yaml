@@ -263,6 +263,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@pra/analyzer':
+        specifier: workspace:*
+        version: link:../../packages/analyzer
       '@pra/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -294,6 +297,19 @@ importers:
       testcontainers:
         specifier: 12.2.2
         version: 12.2.2(bare-buffer@3.7.3)
+
+  packages/analyzer:
+    dependencies:
+      picomatch:
+        specifier: 4.0.7
+        version: 4.0.7
+      web-tree-sitter:
+        specifier: 0.27.2
+        version: 0.27.2
+    devDependencies:
+      '@types/picomatch':
+        specifier: 4.0.3
+        version: 4.0.3
 
   packages/db:
     dependencies:
@@ -331,6 +347,9 @@ importers:
       octokit:
         specifier: 5.0.5
         version: 5.0.5
+      tar:
+        specifier: 8.0.2
+        version: 8.0.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1362,6 +1381,9 @@ packages:
 
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
+
+  '@types/picomatch@4.0.3':
+    resolution: {integrity: sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ==}
 
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
@@ -3196,6 +3218,10 @@ packages:
   tar-stream@3.3.0:
     resolution: {integrity: sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA==}
 
+  tar@8.0.2:
+    resolution: {integrity: sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==}
+    engines: {node: '>=22'}
+
   teex@1.0.1:
     resolution: {integrity: sha512-eYE6iEI62Ni1H8oIa7KlDU6uQBtqr4Eajni3wX7rpfXD8ysFx8z0+dri+KWEPWpBsxXfxu58x/0jvTVT1ekOSg==}
 
@@ -3409,6 +3435,9 @@ packages:
         optional: true
       jsdom:
         optional: true
+
+  web-tree-sitter@0.27.2:
+    resolution: {integrity: sha512-ZRo86GKI4aOSBAqOrPmCtriExI3xIzu1sNw/V6v3b4QGxrEmO19FGwbMNdyhw3MJLAZIw0xAV0oSpqX361eAyQ==}
 
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
@@ -4436,6 +4465,8 @@ snapshots:
       '@types/node': 24.19.4
       pg-protocol: 1.16.1
       pg-types: 2.2.0
+
+  '@types/picomatch@4.0.3': {}
 
   '@types/react@19.3.3':
     dependencies:
@@ -6316,6 +6347,8 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
+  tar@8.0.2: {}
+
   teex@1.0.1:
     dependencies:
       streamx: 2.28.1
@@ -6506,6 +6539,8 @@ snapshots:
       '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
     transitivePeerDependencies:
       - msw
+
+  web-tree-sitter@0.27.2: {}
 
   which@2.0.2:
     dependencies:

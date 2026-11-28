@@ -7,6 +7,7 @@
   "include": [
     "vitest.config.ts",
     "test/**/*.ts",
+    "scripts/**/*.ts",
     "packages/db/prisma.config.ts",
     "packages/db/prisma/**/*.ts"
   ],
@@ -15,6 +16,7 @@
     { "path": "./packages/db" },
     { "path": "./packages/queue" },
     { "path": "./packages/github" },
+    { "path": "./packages/analyzer" },
     { "path": "./apps/api" },
     { "path": "./apps/worker" }
   ]

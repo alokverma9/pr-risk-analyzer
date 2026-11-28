@@ -31,17 +31,17 @@
 | Logging | `pino` (+ `pino-pretty` dev only) | latest | `pino@10.4.0`, `pino-pretty@13.2.0` |
 | Metrics | `prom-client` | latest | |
 | GitHub | `octokit` (App, throttling, retry, paginate) | latest | `5.0.5` |
-| Diff parsing | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest | |
-| Tar extraction | `tar` | latest | |
-| Glob matching | `picomatch` | latest | |
+| Diff parsing | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest | own parser (`packages/analyzer/src/diff-parser.ts`) |
+| Tar extraction | `tar` | latest | `8.0.2` |
+| Glob matching | `picomatch` | latest | `4.0.7` (`@types/picomatch@4.0.3`) |
 | LLM | `@anthropic-ai/sdk` | latest | |
 
 ## 3. Static analysis
 
 | Purpose | Library | Notes |
 |---|---|---|
-| Parsing | **`web-tree-sitter`** (WASM) | No native compile in Docker/CI. See ADR-005. |
-| Grammars | `.wasm` for `javascript`, `typescript`, `tsx`, `python` | Source: `tree-sitter-wasms` or built with `tree-sitter-cli`. Vendor into `packages/analyzer/grammars/` with a `PROVENANCE.md` (package, version, sha256). Verify ABI compatibility with the installed `web-tree-sitter`. |
+| Parsing | **`web-tree-sitter`** (WASM) | `0.27.2`. No native compile in Docker/CI. See ADR-005. |
+| Grammars | `.wasm` for `javascript`, `typescript`, `tsx`, `python` | Vendored into `packages/analyzer/grammars/` from `tree-sitter-javascript@0.25.0`, `tree-sitter-typescript@0.23.2`, `tree-sitter-python@0.25.0` with `PROVENANCE.md` (ABI 14/15 verified). |
 | Graph | own implementation (adjacency maps) | No graph library needed; BFS only |
 
 ## 4. Dashboard (`apps/dashboard`)

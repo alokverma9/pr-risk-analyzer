@@ -30,6 +30,7 @@ export default defineConfig(
       "**/node_modules/**",
       "**/.pnpm-store/**",
       "packages/db/src/generated/**",
+      "fixtures/repos/**",
     ],
   },
   js.configs.recommended,

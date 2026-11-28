@@ -28,7 +28,11 @@ while IFS= read -r -d '' file; do
   fi
 
   size=$(git cat-file -s ":$file")
-  if (( size > MAX_FILE_BYTES )); then
+  if [[ "$file" == packages/analyzer/grammars/*.wasm ]]; then
+    if (( size > 2097152 )); then
+      fail "vendored wasm grammar exceeds 2 MB ($size bytes): $file"
+    fi
+  elif (( size > MAX_FILE_BYTES )); then
     fail "staged file exceeds 1 MB ($size bytes): $file"
   fi
 done < <(git diff --cached --name-only --diff-filter=ACM -z)
