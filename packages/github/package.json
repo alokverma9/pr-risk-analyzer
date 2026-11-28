@@ -15,6 +15,11 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@pra/shared": "workspace:*"
+    "@pra/shared": "workspace:*",
+    "octokit": "5.0.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "msw": "3.0.8"
   }
 }
