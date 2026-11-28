@@ -8,7 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev:infra": "echo 'infra/docker-compose.yml not configured yet (Phase 1)'",
+    "dev:infra": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "dev:infra:down": "docker compose -f infra/docker-compose.yml down",
     "dev": "echo 'apps not configured yet (Phase 1)'",
     "build": "pnpm -r --if-present build",
     "lint": "eslint . --max-warnings=0",
