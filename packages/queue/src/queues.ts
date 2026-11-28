@@ -3,18 +3,35 @@ import {
   DEFAULT_JOB_ATTEMPTS,
   ERROR_CODES,
   QUEUE_DEFAULT_BACKOFF_DELAY_MS,
+  QUEUE_DEFAULT_BACKOFF_JITTER,
   QUEUE_NAMES,
   QUEUE_REMOVE_ON_COMPLETE_AGE_SECONDS,
   QUEUE_REMOVE_ON_COMPLETE_COUNT,
   QUEUE_REMOVE_ON_FAIL_COUNT,
   REDIS_PRODUCER_COMMAND_TIMEOUT_MS,
+  RETENTION_INTERVAL_MS,
+  SWEEPER_INTERVAL_MS,
   UpstreamError,
 } from "@pra/shared";
-import { parsePrAnalysisJob, type PrAnalysisJobPayload } from "./schemas.js";
+import {
+  parsePrAnalysisDlq,
+  parsePrAnalysisJob,
+  type PrAnalysisDlqPayload,
+  type PrAnalysisJobPayload,
+} from "./schemas.js";
 
 export const PR_ANALYSIS_JOB_NAME = "analyze-pr";
+export const PR_ANALYSIS_DLQ_JOB_NAME = "failed-analysis";
+export const MAINTENANCE_JOB_NAMES = {
+  SWEEPER: "sweeper",
+  RETENTION: "retention",
+} as const;
+
+export type MaintenanceJobName = (typeof MAINTENANCE_JOB_NAMES)[keyof typeof MAINTENANCE_JOB_NAMES];
 
 export type PrAnalysisQueue = Queue<PrAnalysisJobPayload, void, typeof PR_ANALYSIS_JOB_NAME>;
+export type PrAnalysisDlqQueue = Queue<PrAnalysisDlqPayload, void, typeof PR_ANALYSIS_DLQ_JOB_NAME>;
+export type MaintenanceQueue = Queue<Record<string, never>, void, MaintenanceJobName>;
 
 export interface CreatePrAnalysisQueueOptions {
   attempts?: number | undefined;
@@ -22,6 +39,11 @@ export interface CreatePrAnalysisQueueOptions {
 
 export interface EnqueueAnalysisOptions {
   timeoutMs?: number | undefined;
+}
+
+export interface RegisterMaintenanceSchedulesOptions {
+  sweeperIntervalMs?: number | undefined;
+  retentionIntervalMs?: number | undefined;
 }
 
 /**
@@ -35,6 +57,7 @@ export function buildPrAnalysisDefaultJobOptions(
     backoff: {
       type: "exponential",
       delay: QUEUE_DEFAULT_BACKOFF_DELAY_MS,
+      jitter: QUEUE_DEFAULT_BACKOFF_JITTER,
     },
     removeOnComplete: {
       count: QUEUE_REMOVE_ON_COMPLETE_COUNT,
@@ -103,4 +126,63 @@ export async function enqueueAnalysis(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Creates the BullMQ `pr-analysis-dlq` dead-letter queue.
+ */
+export function createPrAnalysisDlqQueue(connection: ConnectionOptions): PrAnalysisDlqQueue {
+  return new Queue<PrAnalysisDlqPayload, void, typeof PR_ANALYSIS_DLQ_JOB_NAME>(
+    QUEUE_NAMES.PR_ANALYSIS_DLQ,
+    {
+      connection,
+    },
+  );
+}
+
+/**
+ * Pushes a terminally failed job record onto the `pr-analysis-dlq` queue.
+ */
+export async function enqueueDlq(
+  queue: PrAnalysisDlqQueue,
+  payload: PrAnalysisDlqPayload,
+): Promise<string> {
+  const validated = parsePrAnalysisDlq(payload);
+  const job = await queue.add(PR_ANALYSIS_DLQ_JOB_NAME, validated, {
+    jobId: `dlq-${validated.runId}-${String(validated.attemptsMade)}`,
+  });
+  return job.id ?? validated.runId;
+}
+
+/**
+ * Creates the BullMQ `maintenance` queue for sweeper and retention jobs.
+ */
+export function createMaintenanceQueue(connection: ConnectionOptions): MaintenanceQueue {
+  return new Queue<Record<string, never>, void, MaintenanceJobName>(QUEUE_NAMES.MAINTENANCE, {
+    connection,
+    defaultJobOptions: {
+      removeOnComplete: { count: 100 },
+      removeOnFail: { count: 200 },
+    },
+  });
+}
+
+/**
+ * Registers repeatable job schedulers for the orphaned-run sweeper and payload retention jobs.
+ */
+export async function registerMaintenanceSchedules(
+  queue: MaintenanceQueue,
+  options?: RegisterMaintenanceSchedulesOptions,
+): Promise<void> {
+  await queue.upsertJobScheduler(
+    MAINTENANCE_JOB_NAMES.SWEEPER,
+    { every: options?.sweeperIntervalMs ?? SWEEPER_INTERVAL_MS },
+    { name: MAINTENANCE_JOB_NAMES.SWEEPER, data: {} },
+  );
+
+  await queue.upsertJobScheduler(
+    MAINTENANCE_JOB_NAMES.RETENTION,
+    { every: options?.retentionIntervalMs ?? RETENTION_INTERVAL_MS },
+    { name: MAINTENANCE_JOB_NAMES.RETENTION, data: {} },
+  );
 }

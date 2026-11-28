@@ -6,6 +6,7 @@ import {
   DEFAULT_JOB_ATTEMPTS,
   ERROR_CODES,
   QUEUE_DEFAULT_BACKOFF_DELAY_MS,
+  QUEUE_DEFAULT_BACKOFF_JITTER,
   QUEUE_NAMES,
   UpstreamError,
   ValidationError,
@@ -14,14 +15,23 @@ import {
   buildPrAnalysisDefaultJobOptions,
   buildRedisOptions,
   closeRedisConnection,
+  createMaintenanceQueue,
+  createPrAnalysisDlqQueue,
   createPrAnalysisQueue,
   createProducerRedisConnection,
   createRedisConnection,
   enqueueAnalysis,
+  enqueueDlq,
+  MAINTENANCE_JOB_NAMES,
+  parsePrAnalysisDlq,
   parsePrAnalysisJob,
   pingRedis,
+  PR_ANALYSIS_DLQ_JOB_NAME,
   PR_ANALYSIS_JOB_NAME,
+  type MaintenanceQueue,
+  type PrAnalysisDlqQueue,
   type PrAnalysisQueue,
+  registerMaintenanceSchedules,
 } from "./index.js";
 
 describe("queue schemas, options, connection helpers, and enqueue", () => {
@@ -141,6 +151,7 @@ describe("queue schemas, options, connection helpers, and enqueue", () => {
       backoff: {
         type: "exponential",
         delay: QUEUE_DEFAULT_BACKOFF_DELAY_MS,
+        jitter: QUEUE_DEFAULT_BACKOFF_JITTER,
       },
       removeOnComplete: {
         count: 1_000,
@@ -218,5 +229,56 @@ describe("queue schemas, options, connection helpers, and enqueue", () => {
     });
     await vi.advanceTimersByTimeAsync(250);
     await assertion;
+  });
+
+  it("constructs DLQ and maintenance queues and registers maintenance schedules", async () => {
+    const conn = createRedisConnection(
+      { REDIS_URL: "redis://127.0.0.1:6379" },
+      { lazyConnect: true },
+    );
+    createdConnections.push(conn);
+
+    const dlqQueue = createPrAnalysisDlqQueue(conn);
+    expect(dlqQueue.name).toBe(QUEUE_NAMES.PR_ANALYSIS_DLQ);
+
+    const maintQueue = createMaintenanceQueue(conn);
+    expect(maintQueue.name).toBe(QUEUE_NAMES.MAINTENANCE);
+    conn.disconnect();
+
+    const runId = randomUUID();
+    const payload = {
+      runId,
+      jobId: runId,
+      attemptsMade: 5,
+      errorCode: ERROR_CODES.SERVICE_UNAVAILABLE,
+      errorMessage: "GitHub 502",
+      failedAt: new Date().toISOString(),
+    };
+    expect(parsePrAnalysisDlq(payload)).toEqual(payload);
+    expect(() => parsePrAnalysisDlq({ runId: "bad" })).toThrow(ValidationError);
+
+    const dlqAdd = vi.fn().mockResolvedValue({ id: `dlq-${runId}-5` });
+    const mockDlqQueue = { add: dlqAdd } as unknown as PrAnalysisDlqQueue;
+    await expect(enqueueDlq(mockDlqQueue, payload)).resolves.toBe(`dlq-${runId}-5`);
+    expect(dlqAdd).toHaveBeenCalledWith(PR_ANALYSIS_DLQ_JOB_NAME, payload, {
+      jobId: `dlq-${runId}-5`,
+    });
+
+    const upsertJobScheduler = vi.fn().mockResolvedValue(undefined);
+    const mockMaintQueue = { upsertJobScheduler } as unknown as MaintenanceQueue;
+    await registerMaintenanceSchedules(mockMaintQueue, {
+      sweeperIntervalMs: 1_000,
+      retentionIntervalMs: 2_000,
+    });
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      MAINTENANCE_JOB_NAMES.SWEEPER,
+      { every: 1_000 },
+      { name: MAINTENANCE_JOB_NAMES.SWEEPER, data: {} },
+    );
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      MAINTENANCE_JOB_NAMES.RETENTION,
+      { every: 2_000 },
+      { name: MAINTENANCE_JOB_NAMES.RETENTION, data: {} },
+    );
   });
 });

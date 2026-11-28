@@ -2,9 +2,17 @@ import type { DbClient } from "../client.js";
 import {
   type AnalysisRun,
   Prisma,
+  type PullRequest,
+  type Repository,
   type RunStatus,
   type SkipReason,
 } from "../generated/prisma/client.js";
+
+export type RunWithContext = AnalysisRun & {
+  pullRequest: PullRequest & {
+    repository: Repository;
+  };
+};
 
 export interface CreateRunInput {
   pullRequestId: string;
@@ -113,6 +121,48 @@ export async function claim(
   });
 
   return claimed[0] ?? null;
+}
+
+/**
+ * Re-claims an already `running` run after a BullMQ retry or stalled-job recovery,
+ * using compare-and-set on `(id, status = 'running', attempt = expectedAttempt)`.
+ */
+export async function reclaimRunning(
+  db: DbClient,
+  runId: string,
+  expectedAttempt: number,
+): Promise<AnalysisRun | null> {
+  const claimed = await db.analysisRun.updateManyAndReturn({
+    where: {
+      id: runId,
+      status: "running",
+      attempt: expectedAttempt,
+    },
+    data: {
+      attempt: { increment: 1 },
+    },
+  });
+
+  return claimed[0] ?? null;
+}
+
+/**
+ * Loads an analysis run with its pull request and repository context.
+ */
+export async function findByIdWithContext(
+  db: DbClient,
+  runId: string,
+): Promise<RunWithContext | null> {
+  return db.analysisRun.findUnique({
+    where: { id: runId },
+    include: {
+      pullRequest: {
+        include: {
+          repository: true,
+        },
+      },
+    },
+  });
 }
 
 /**

@@ -75,3 +75,33 @@ export async function markStatus(
 
   return updated[0] ?? null;
 }
+
+/**
+ * Nulls out stored webhook payloads older than `olderThan` (30-day retention control).
+ */
+export async function nullExpiredPayloads(db: DbClient, olderThan: Date): Promise<number> {
+  const result = await db.webhookDelivery.updateMany({
+    where: {
+      receivedAt: { lt: olderThan },
+      payload: { not: Prisma.DbNull },
+    },
+    data: {
+      payload: Prisma.DbNull,
+    },
+  });
+
+  return result.count;
+}
+
+/**
+ * Deletes webhook delivery records older than `olderThan` (90-day retention control).
+ */
+export async function deleteExpiredDeliveries(db: DbClient, olderThan: Date): Promise<number> {
+  const result = await db.webhookDelivery.deleteMany({
+    where: {
+      receivedAt: { lt: olderThan },
+    },
+  });
+
+  return result.count;
+}

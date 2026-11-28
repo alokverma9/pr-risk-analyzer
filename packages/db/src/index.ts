@@ -50,6 +50,7 @@ export type {
   CreateRunInput,
   FinishRunInput,
   ListOrphanedQueuedInput,
+  RunWithContext,
   SupersedeOlderRunsInput,
   TerminalRunStatus,
 } from "./repositories/runs.js";
