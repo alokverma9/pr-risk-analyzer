@@ -23,12 +23,12 @@
 | Rate limiting | `@fastify/rate-limit` | latest | |
 | Cookies | `@fastify/cookie` | latest | |
 | Static (dashboard) | `@fastify/static` | latest | |
-| Validation | `zod` | latest compatible with the type provider | |
+| Validation | `zod` | latest compatible with the type provider | `4.6.7` |
 | Zod ↔ Fastify | `fastify-type-provider-zod` | verify zod major compatibility | |
 | Queue | `bullmq` (uses `ioredis`) | 5.x | |
 | Redis client | `ioredis` | version required by BullMQ | |
 | ORM / migrations | `prisma` + `@prisma/client` | latest stable | |
-| Logging | `pino` (+ `pino-pretty` dev only) | latest | |
+| Logging | `pino` (+ `pino-pretty` dev only) | latest | `pino@10.4.0`, `pino-pretty@13.2.0` |
 | Metrics | `prom-client` | latest | |
 | GitHub | `octokit` (App, throttling, retry, paginate) | latest | |
 | Diff parsing | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest | |
