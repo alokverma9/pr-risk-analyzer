@@ -33,6 +33,11 @@ export {
 export * as deliveries from "./repositories/deliveries.js";
 export type { InsertDeliveryInput, MarkDeliveryStatusInput } from "./repositories/deliveries.js";
 
+export * as impactFindings from "./repositories/impact-findings.js";
+export type {
+  ImpactFindingInput,
+  ReplaceImpactFindingsInput,
+} from "./repositories/impact-findings.js";
 export * as installations from "./repositories/installations.js";
 export type {
   SetInstallationStatusInput,
