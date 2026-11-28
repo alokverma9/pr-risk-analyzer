@@ -59,10 +59,10 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 ### GitHub integration
 | ID | Control | Phase | Status |
 |---|---|---|---|
-| G-01 | Minimal App permissions and events ([AUTH](AUTH_AND_PERMISSIONS.md#least-privilege-app-permissions)) | 4 | ⬜ |
-| G-02 | **SSRF guard:** outbound GitHub URLs built from IDs and fixed base URL; never fetch URLs from payload fields (`diff_url`, `patch_url`, etc.) | 4/12 | ⬜ |
-| G-03 | Octokit throttling + retry plugins; honor `Retry-After`; secondary rate limit handling | 4 | ⬜ |
-| G-04 | Installation tokens never logged or stored | 4 | ⬜ |
+| G-01 | Minimal App permissions and events ([AUTH](AUTH_AND_PERMISSIONS.md#least-privilege-app-permissions)) | 4 | ✅ (`docs/AUTH_AND_PERMISSIONS.md`, `packages/github/src/installation-client.ts`) |
+| G-02 | **SSRF guard:** outbound GitHub URLs built from IDs and fixed base URL; never fetch URLs from payload fields (`diff_url`, `patch_url`, etc.) | 4/12 | ✅ (`packages/github/src/url-builder.ts`, `packages/github/src/url-builder.test.ts`, `packages/github/src/github-client.test.ts`; Phase 12 audit) |
+| G-03 | Octokit throttling + retry plugins; honor `Retry-After`; secondary rate limit handling | 4 | ✅ (`packages/github/src/app.ts`, `packages/github/src/errors.ts`, `packages/github/src/errors.test.ts`, `packages/github/src/github-client.test.ts`) |
+| G-04 | Installation tokens never logged or stored | 4 | ✅ (`packages/github/src/app.ts`, `packages/github/src/github-client.test.ts`) |
 | G-05 | Ignore events for deleted/suspended installations | 3 | ✅ (`apps/api/src/services/webhook-ingestion.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`) |
 
 ### LLM and prompt injection

@@ -1,4 +1,47 @@
 export {
+  createGithubApp,
+  normalizeGithubRouteLabel,
+  type GithubAppClient,
+  type GithubAppConfig,
+} from "./app.js";
+export { DiffTooLargeError, mapGithubError, type GithubErrorContext } from "./errors.js";
+export {
+  createInstallationClient,
+  type CompareDiffParams,
+  type CreateInstallationClientOptions,
+  type CreateIssueCommentParams,
+  type FileContentParams,
+  type GithubDiffResult,
+  type GithubInstallationClient,
+  type GithubIssueComment,
+  type GithubPullFile,
+  type GithubPullRequest,
+  type PullRequestTarget,
+  type RepoTarget,
+  type TarballParams,
+  type UpdateIssueCommentParams,
+} from "./installation-client.js";
+export {
+  type GithubMetricsHook,
+  type GithubRateLimitMetric,
+  type GithubRequestMetric,
+} from "./metrics.js";
+export {
+  assertPositiveInt,
+  assertSafeRef,
+  assertSafeSegment,
+  buildCompareDiffPath,
+  buildFileContentPath,
+  buildGithubUrl,
+  buildIssueCommentPath,
+  buildIssueCommentsPath,
+  buildPullFilesPath,
+  buildPullRequestPath,
+  buildTarballPath,
+  encodeSafeRepoPath,
+  normalizeGithubBaseUrl,
+} from "./url-builder.js";
+export {
   computeWebhookSignature,
   verifyWebhookSignature,
   type VerifyWebhookSignatureInput,

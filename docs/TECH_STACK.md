@@ -30,7 +30,7 @@
 | ORM / migrations | `prisma` + `@prisma/client` | latest stable | `prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`, `pg@8.23.1` |
 | Logging | `pino` (+ `pino-pretty` dev only) | latest | `pino@10.4.0`, `pino-pretty@13.2.0` |
 | Metrics | `prom-client` | latest | |
-| GitHub | `octokit` (App, throttling, retry, paginate) | latest | |
+| GitHub | `octokit` (App, throttling, retry, paginate) | latest | `5.0.5` |
 | Diff parsing | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest | |
 | Tar extraction | `tar` | latest | |
 | Glob matching | `picomatch` | latest | |
@@ -79,7 +79,7 @@
 | Format | Prettier 3 | `prettier@3.10.1` |
 | Tests | Vitest + `@vitest/coverage-v8` | `vitest@5.1.2`, `@vitest/coverage-v8@5.1.2` |
 | Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | `testcontainers@12.2.2`, `@testcontainers/postgresql@12.2.2`, `@testcontainers/redis@12.2.2` |
-| HTTP mocking | `msw` (Node) | |
+| HTTP mocking | `msw` (Node) | `3.0.8` |
 | Component tests | `@testing-library/react`, `vitest-axe` | |
 | E2E smoke (optional) | Playwright | |
 | Load | `autocannon` | |
