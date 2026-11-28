@@ -77,7 +77,7 @@
 |---|---|---|
 | Lint | ESLint flat config + `typescript-eslint` (type-aware) + `eslint-plugin-import-x` | `eslint@10.16.0`, `typescript-eslint@8.74.0`, `eslint-plugin-import-x@4.18.1` |
 | Format | Prettier 3 | `prettier@3.10.1` |
-| Tests | Vitest + `@vitest/coverage-v8` | |
+| Tests | Vitest + `@vitest/coverage-v8` | `vitest@5.1.2`, `@vitest/coverage-v8@5.1.2` |
 | Integration infra | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`) | |
 | HTTP mocking | `msw` (Node) | |
 | Component tests | `@testing-library/react`, `vitest-axe` | |

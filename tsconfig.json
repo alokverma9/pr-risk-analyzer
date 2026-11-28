@@ -1,4 +1,9 @@
 {
-  "files": [],
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true
+  },
+  "include": ["vitest.config.ts", "test/**/*.ts"],
   "references": []
 }

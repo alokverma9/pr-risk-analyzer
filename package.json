@@ -15,10 +15,11 @@
     "lint:fix": "eslint . --fix --max-warnings=0",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,yml,yaml,css,html}\" \"!pnpm-lock.yaml\" --ignore-path .gitignore",
-    "typecheck": "tsc --version",
-    "test": "echo 'vitest not configured yet'",
-    "test:integration": "echo 'vitest not configured yet'",
-    "test:coverage": "echo 'vitest not configured yet'",
+    "typecheck": "tsc -b",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration --passWithNoTests",
+    "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
+    "test:watch": "vitest --project unit",
     "db:generate": "echo 'packages/db not configured yet (Phase 2)'",
     "db:migrate": "echo 'packages/db not configured yet (Phase 2)'",
     "db:seed": "echo 'packages/db not configured yet (Phase 2)'",
@@ -46,6 +47,7 @@
     "@commitlint/config-conventional": "21.2.4",
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-import-resolver-typescript": "4.4.5",
@@ -55,6 +57,7 @@
     "prettier": "3.10.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   }
 }
