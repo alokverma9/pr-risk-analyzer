@@ -14,12 +14,10 @@ function createPlaceholderStage(name: StageName, targetPhase: number): PipelineS
 }
 
 /**
- * Explicit placeholder stages for Phases 6-9.
+ * Explicit placeholder stages for Phases 7-9.
  * They are skipped without fabricating data until their respective phases are implemented.
  */
 export const placeholderStages: readonly PipelineStage[] = [
-  createPlaceholderStage("fetch_repo", 6),
-  createPlaceholderStage("parse_graph", 6),
   createPlaceholderStage("signals", 7),
   createPlaceholderStage("llm", 8),
   createPlaceholderStage("post_comment", 9),

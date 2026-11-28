@@ -10,6 +10,7 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@pra/analyzer": "workspace:*",
     "@pra/db": "workspace:*",
     "@pra/github": "workspace:*",
     "@pra/queue": "workspace:*",

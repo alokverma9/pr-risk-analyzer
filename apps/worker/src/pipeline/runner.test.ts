@@ -1,7 +1,13 @@
+import fs from "node:fs/promises";
+import { Readable } from "node:stream";
+import zlib from "node:zlib";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
 import { createLogger, UpstreamError } from "@pra/shared";
 import { describe, expect, it, vi } from "vitest";
 import { fetchDiffStage } from "./fetch-diff.js";
+import { fetchRepoStage } from "./fetch-repo.js";
+import { impactStage } from "./impact.js";
+import { parseGraphStage } from "./parse-graph.js";
 import { placeholderStages } from "./placeholders.js";
 import { runPipeline } from "./runner.js";
 import type { PipelineContext } from "./types.js";
@@ -36,6 +42,7 @@ function createContext(overrides: Partial<PipelineContext> = {}): PipelineContex
     githubClient: createMockClient(),
     logger: createLogger({ level: "silent" }),
     signal: new AbortController().signal,
+    diffOnlyMode: false,
     skippedStages: [],
     ...overrides,
   };
@@ -55,13 +62,7 @@ describe("pipeline runner & fetch_diff", () => {
 
     expect(ctx.diff?.byteLength).toBe(26);
     expect(result.stageTimings).toEqual({ fetch_diff: 15 });
-    expect(result.skippedStages).toEqual([
-      "fetch_repo",
-      "parse_graph",
-      "signals",
-      "llm",
-      "post_comment",
-    ]);
+    expect(result.skippedStages).toEqual(["signals", "llm", "post_comment"]);
   });
 
   it("falls back to listPullFiles when compareDiff throws DiffTooLargeError", async () => {
@@ -129,5 +130,130 @@ describe("pipeline runner & fetch_diff", () => {
     const ctx = createContext({ signal: controller.signal });
 
     await expect(runPipeline([fetchDiffStage], ctx)).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("degrades to diff-only mode when tarball exceeds maxGraphFiles cap", async () => {
+    const createTarGz = (entries: Array<{ name: string; content: string }>): Buffer => {
+      const blocks: Buffer[] = [];
+      for (const entry of entries) {
+        const body = Buffer.from(entry.content, "utf8");
+        const header = Buffer.alloc(512);
+        header.write(entry.name, 0, "utf8");
+        header.write("0000644\0", 100, "utf8");
+        header.write("0000000\0", 108, "utf8");
+        header.write("0000000\0", 116, "utf8");
+        header.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+        header.write("00000000000\0", 136, "utf8");
+        header.fill(" ", 148, 156);
+        header.write("0", 156, "utf8");
+        let sum = 0;
+        for (const byte of header) {
+          sum += byte;
+        }
+        header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+        blocks.push(header);
+        if (body.length > 0) {
+          blocks.push(body);
+          const rem = body.length % 512;
+          if (rem !== 0) {
+            blocks.push(Buffer.alloc(512 - rem));
+          }
+        }
+      }
+      blocks.push(Buffer.alloc(1024));
+      return zlib.gzipSync(Buffer.concat(blocks));
+    };
+
+    const tarGz = createTarGz([
+      { name: "top/src/a.ts", content: "export const a = 1;\n" },
+      { name: "top/src/b.ts", content: 'import { a } from "./a";\nexport const b = a;\n' },
+    ]);
+
+    const ctx = createContext({
+      maxGraphFiles: 1,
+      githubClient: createMockClient({
+        downloadTarballStream: vi.fn().mockResolvedValue(Readable.from([tarGz])),
+      }),
+    });
+
+    const result = await runPipeline(
+      [fetchDiffStage, fetchRepoStage, parseGraphStage, impactStage],
+      ctx,
+    );
+
+    expect(ctx.diffOnlyMode).toBe(true);
+    expect(ctx.diffOnlyReason).toBe("tarball_cap_exceeded");
+    expect(ctx.repoTempDir).toBeUndefined();
+    expect(result.skippedStages).toEqual(["fetch_repo", "parse_graph", "impact"]);
+  });
+
+  it("extracts repo, parses graph, computes impact, and cleans up temp dir", async () => {
+    const createTarGz = (entries: Array<{ name: string; content: string }>): Buffer => {
+      const blocks: Buffer[] = [];
+      for (const entry of entries) {
+        const body = Buffer.from(entry.content, "utf8");
+        const header = Buffer.alloc(512);
+        header.write(entry.name, 0, "utf8");
+        header.write("0000644\0", 100, "utf8");
+        header.write("0000000\0", 108, "utf8");
+        header.write("0000000\0", 116, "utf8");
+        header.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+        header.write("00000000000\0", 136, "utf8");
+        header.fill(" ", 148, 156);
+        header.write("0", 156, "utf8");
+        let sum = 0;
+        for (const byte of header) {
+          sum += byte;
+        }
+        header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+        blocks.push(header);
+        if (body.length > 0) {
+          blocks.push(body);
+          const rem = body.length % 512;
+          if (rem !== 0) {
+            blocks.push(Buffer.alloc(512 - rem));
+          }
+        }
+      }
+      blocks.push(Buffer.alloc(1024));
+      return zlib.gzipSync(Buffer.concat(blocks));
+    };
+
+    const tarGz = createTarGz([
+      { name: "top/src/a.ts", content: "export const a = 1;\n" },
+      { name: "top/src/b.ts", content: 'import { a } from "./a";\nexport const b = a;\n' },
+    ]);
+
+    const ctx = createContext({
+      githubClient: createMockClient({
+        compareDiff: vi.fn().mockResolvedValue({
+          diff: "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-export const a = 1;\n+export const a = 2;\n",
+          byteLength: 100,
+        }),
+        downloadTarballStream: vi.fn().mockResolvedValue(Readable.from([tarGz])),
+      }),
+    });
+
+    try {
+      const result = await runPipeline(
+        [fetchDiffStage, fetchRepoStage, parseGraphStage, impactStage],
+        ctx,
+      );
+
+      expect(ctx.diffOnlyMode).toBe(false);
+      expect(result.skippedStages).toEqual([]);
+      expect(ctx.impactResult?.findings).toEqual([
+        {
+          changedFile: "src/a.ts",
+          impactedFile: "src/b.ts",
+          depth: 1,
+          isTest: false,
+        },
+      ]);
+    } finally {
+      if (ctx.repoTempDir !== undefined) {
+        await fs.rm(ctx.repoTempDir, { recursive: true, force: true });
+      }
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { runs, type Database } from "@pra/db";
-import { createGithubApp, type GithubInstallationClient } from "@pra/github";
+import { cleanupStaleTempDirs, createGithubApp, type GithubInstallationClient } from "@pra/github";
 import {
   closeRedisConnection,
   createMaintenanceQueue,
@@ -100,10 +100,19 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     });
   }
 
+  const removedStaleDirs = await cleanupStaleTempDirs();
+  if (removedStaleDirs > 0) {
+    logger.info({ removedStaleDirs }, "Cleaned up stale worker temp directories");
+  }
+
   const processAnalyzePr = createAnalyzePrProcessor({
     db: db.client,
     getInstallationClient,
     maxDiffBytes: config.MAX_DIFF_BYTES,
+    maxTarballMb: config.MAX_TARBALL_MB,
+    maxGraphFiles: config.MAX_GRAPH_FILES,
+    impactMaxDepth: config.IMPACT_MAX_DEPTH,
+    impactMaxNodes: config.IMPACT_MAX_NODES,
     jobTimeoutMs: options.jobTimeoutMs,
     stages: options.stages,
     logger,

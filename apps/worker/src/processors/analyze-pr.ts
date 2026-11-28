@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import { runs, type DbClient } from "@pra/db";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
 import { parsePrAnalysisJob } from "@pra/queue";
@@ -5,6 +6,9 @@ import { ERROR_CODES, type Logger, ValidationError, WORKER_JOB_TIMEOUT_MS } from
 import type { Job } from "bullmq";
 import { CodedUnrecoverableError, toBullMqJobError } from "../errors.js";
 import { fetchDiffStage } from "../pipeline/fetch-diff.js";
+import { fetchRepoStage } from "../pipeline/fetch-repo.js";
+import { impactStage } from "../pipeline/impact.js";
+import { parseGraphStage } from "../pipeline/parse-graph.js";
 import { placeholderStages } from "../pipeline/placeholders.js";
 import { runPipeline } from "../pipeline/runner.js";
 import type { PipelineContext, PipelineStage } from "../pipeline/types.js";
@@ -20,6 +24,10 @@ export interface AnalyzePrProcessorDeps {
   db: DbClient;
   getInstallationClient: (installationId: bigint) => Promise<GithubInstallationClient>;
   maxDiffBytes: number;
+  maxTarballMb?: number | undefined;
+  maxGraphFiles?: number | undefined;
+  impactMaxDepth?: number | undefined;
+  impactMaxNodes?: number | undefined;
   jobTimeoutMs?: number | undefined;
   stages?: readonly PipelineStage[] | undefined;
   logger: Logger;
@@ -52,7 +60,13 @@ function computeDurationMs(startedAt: Date, finishedAt: Date): number {
 export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
   const nowFn = deps.now ?? (() => new Date());
   const jobTimeoutMs = deps.jobTimeoutMs ?? WORKER_JOB_TIMEOUT_MS;
-  const stages = deps.stages ?? [fetchDiffStage, ...placeholderStages];
+  const stages = deps.stages ?? [
+    fetchDiffStage,
+    fetchRepoStage,
+    parseGraphStage,
+    impactStage,
+    ...placeholderStages,
+  ];
 
   return async function processAnalyzePrJob(job: Job): Promise<void> {
     let runId: string;
@@ -134,12 +148,13 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
     }, jobTimeoutMs);
     timeoutHandle.unref();
 
+    let ctx: PipelineContext | undefined;
     try {
       const githubClient = await deps.getInstallationClient(
         runContext.pullRequest.repository.installationId,
       );
 
-      const ctx: PipelineContext = {
+      ctx = {
         runId,
         repositoryId: runContext.repositoryId,
         installationId: runContext.pullRequest.repository.installationId,
@@ -149,9 +164,15 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         baseSha: runContext.baseSha,
         headSha: runContext.headSha,
         maxDiffBytes: deps.maxDiffBytes,
+        maxTarballMb: deps.maxTarballMb,
+        maxGraphFiles: deps.maxGraphFiles,
+        impactMaxDepth: deps.impactMaxDepth,
+        impactMaxNodes: deps.impactMaxNodes,
+        db: deps.db,
         githubClient,
         logger: repoLog,
         signal: controller.signal,
+        diffOnlyMode: false,
         skippedStages: [],
       };
 
@@ -176,6 +197,11 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         queueWaitMs,
         durationMs: computeDurationMs(startedAt, finishedAt),
         stageTimings: result.stageTimings,
+        signals: {
+          diffOnlyMode: ctx.diffOnlyMode,
+          ...(ctx.diffOnlyReason !== undefined ? { diffOnlyReason: ctx.diffOnlyReason } : {}),
+          impactTruncated: ctx.impactResult?.truncated ?? false,
+        },
       });
 
       repoLog.info(
@@ -184,6 +210,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           durationMs: computeDurationMs(startedAt, finishedAt),
           stageTimings: result.stageTimings,
           skippedStages: result.skippedStages,
+          diffOnlyMode: ctx.diffOnlyMode,
         },
         "Analysis run succeeded",
       );
@@ -218,6 +245,9 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
       throw toBullMqJobError(error);
     } finally {
       clearTimeout(timeoutHandle);
+      if (ctx?.repoTempDir !== undefined) {
+        await fs.rm(ctx.repoTempDir, { recursive: true, force: true }).catch(() => undefined);
+      }
     }
   };
 }

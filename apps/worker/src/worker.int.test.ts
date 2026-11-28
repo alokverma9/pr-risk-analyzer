@@ -1,7 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import {
   createDb,
   deliveries,
@@ -64,6 +66,8 @@ function makeConfig(databaseUrl: string, redisUrl: string, overrides: Record<str
   });
 }
 
+const EMPTY_TAR_GZ = zlib.gzipSync(Buffer.alloc(1024));
+
 function makeMockGithubClient(
   overrides: Partial<GithubInstallationClient> = {},
 ): GithubInstallationClient {
@@ -74,7 +78,9 @@ function makeMockGithubClient(
       byteLength: 52,
     }),
     listPullFiles: vi.fn().mockResolvedValue([]),
-    downloadTarballStream: vi.fn(),
+    downloadTarballStream: vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(Readable.from([EMPTY_TAR_GZ]))),
     getFileContent: vi.fn(),
     listIssueComments: vi.fn(),
     createIssueComment: vi.fn(),
