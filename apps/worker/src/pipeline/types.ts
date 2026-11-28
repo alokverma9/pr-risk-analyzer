@@ -1,4 +1,4 @@
-import type { DiffFile, ImpactResult, ModuleGraph } from "@pra/analyzer";
+import type { AnalysisSignals, DiffFile, ImpactResult, ModuleGraph } from "@pra/analyzer";
 import type { DbClient } from "@pra/db";
 import type {
   ExtractTarballResult,
@@ -38,6 +38,8 @@ export interface PipelineContext {
   maxGraphFiles?: number | undefined;
   impactMaxDepth?: number | undefined;
   impactMaxNodes?: number | undefined;
+  maxSurfaceFiles?: number | undefined;
+  maxSurfaceFileBytes?: number | undefined;
   db?: DbClient | undefined;
   githubClient: GithubInstallationClient;
   logger: Logger;
@@ -45,10 +47,12 @@ export interface PipelineContext {
   diff?: GithubDiffResult | undefined;
   pullFiles?: GithubPullFile[] | undefined;
   parsedDiffFiles?: DiffFile[] | undefined;
+  ignoredDiffFileCount?: number | undefined;
   repoTempDir?: string | undefined;
   extractedRepo?: ExtractTarballResult | undefined;
   moduleGraph?: ModuleGraph | undefined;
   impactResult?: ImpactResult | undefined;
+  signals?: AnalysisSignals | undefined;
   diffOnlyMode: boolean;
   diffOnlyReason?: string | undefined;
   skippedStages: StageName[];

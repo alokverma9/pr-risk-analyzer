@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import zlib from "node:zlib";
+import { analysisSignalsSchema } from "@pra/analyzer";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
-import { createLogger, UpstreamError } from "@pra/shared";
+import { createLogger, NotFoundError, UpstreamError } from "@pra/shared";
 import { describe, expect, it, vi } from "vitest";
 import { fetchDiffStage } from "./fetch-diff.js";
 import { fetchRepoStage } from "./fetch-repo.js";
@@ -10,6 +11,7 @@ import { impactStage } from "./impact.js";
 import { parseGraphStage } from "./parse-graph.js";
 import { placeholderStages } from "./placeholders.js";
 import { runPipeline } from "./runner.js";
+import { signalsStage } from "./signals.js";
 import type { PipelineContext } from "./types.js";
 
 function createMockClient(
@@ -62,7 +64,7 @@ describe("pipeline runner & fetch_diff", () => {
 
     expect(ctx.diff?.byteLength).toBe(26);
     expect(result.stageTimings).toEqual({ fetch_diff: 15 });
-    expect(result.skippedStages).toEqual(["signals", "llm", "post_comment"]);
+    expect(result.skippedStages).toEqual(["llm", "post_comment"]);
   });
 
   it("falls back to listPullFiles when compareDiff throws DiffTooLargeError", async () => {
@@ -250,6 +252,93 @@ describe("pipeline runner & fetch_diff", () => {
           isTest: false,
         },
       ]);
+    } finally {
+      if (ctx.repoTempDir !== undefined) {
+        await fs.rm(ctx.repoTempDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("runs signals stage to detect breaking changes, coverage gaps, and validated AnalysisSignals", async () => {
+    const createTarGz = (entries: Array<{ name: string; content: string }>): Buffer => {
+      const blocks: Buffer[] = [];
+      for (const entry of entries) {
+        const body = Buffer.from(entry.content, "utf8");
+        const header = Buffer.alloc(512);
+        header.write(entry.name, 0, "utf8");
+        header.write("0000644\0", 100, "utf8");
+        header.write("0000000\0", 108, "utf8");
+        header.write("0000000\0", 116, "utf8");
+        header.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+        header.write("00000000000\0", 136, "utf8");
+        header.fill(" ", 148, 156);
+        header.write("0", 156, "utf8");
+        let sum = 0;
+        for (const byte of header) {
+          sum += byte;
+        }
+        header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+        blocks.push(header);
+        if (body.length > 0) {
+          blocks.push(body);
+          const rem = body.length % 512;
+          if (rem !== 0) {
+            blocks.push(Buffer.alloc(512 - rem));
+          }
+        }
+      }
+      blocks.push(Buffer.alloc(1024));
+      return zlib.gzipSync(Buffer.concat(blocks));
+    };
+
+    const tarGz = createTarGz([
+      {
+        name: "top/src/api.ts",
+        content: "export function compute(x: number, y: number): number { return x + y; }\n",
+      },
+      {
+        name: "top/src/consumer.ts",
+        content: 'import { compute } from "./api";\nexport const v = compute(1, 2);\n',
+      },
+    ]);
+
+    const getFileContent = vi.fn().mockImplementation(({ path }: { path: string }) => {
+      if (path === "src/api.ts") {
+        return Promise.resolve("export function compute(x: number): number { return x; }\n");
+      }
+      return Promise.reject(new NotFoundError("not found"));
+    });
+
+    const ctx = createContext({
+      githubClient: createMockClient({
+        compareDiff: vi.fn().mockResolvedValue({
+          diff: "diff --git a/src/api.ts b/src/api.ts\n--- a/src/api.ts\n+++ b/src/api.ts\n@@ -1 +1 @@\n-export function compute(x: number): number { return x; }\n+export function compute(x: number, y: number): number { return x + y; }\n",
+          byteLength: 140,
+        }),
+        downloadTarballStream: vi.fn().mockResolvedValue(Readable.from([tarGz])),
+        getFileContent,
+      }),
+    });
+
+    try {
+      const result = await runPipeline(
+        [fetchDiffStage, fetchRepoStage, parseGraphStage, impactStage, signalsStage],
+        ctx,
+      );
+
+      expect(result.stageTimings.signals).toBeTypeOf("number");
+      expect(ctx.signals).toBeDefined();
+      expect(analysisSignalsSchema.safeParse(ctx.signals).success).toBe(true);
+      expect(ctx.signals?.breakingChanges).toMatchObject([
+        { file: "src/api.ts", kind: "signature_change", symbol: "compute" },
+      ]);
+      expect(ctx.signals?.coverageGaps.gaps).toEqual(["src/api.ts"]);
+      expect(getFileContent).toHaveBeenCalledWith({
+        owner: "acme",
+        repo: "widget",
+        path: "src/api.ts",
+        ref: ctx.baseSha,
+      });
     } finally {
       if (ctx.repoTempDir !== undefined) {
         await fs.rm(ctx.repoTempDir, { recursive: true, force: true });

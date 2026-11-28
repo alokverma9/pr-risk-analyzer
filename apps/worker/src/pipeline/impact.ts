@@ -9,10 +9,14 @@ import { impactFindings } from "@pra/db";
 import { DEFAULT_IMPACT_MAX_DEPTH, DEFAULT_IMPACT_MAX_NODES } from "@pra/shared";
 import type { PipelineContext, PipelineStage, StageOutcome } from "./types.js";
 
-function extractChangedFiles(ctx: PipelineContext): DiffFile[] {
+function extractChangedFiles(ctx: PipelineContext): {
+  included: DiffFile[];
+  ignoredCount: number;
+} {
   if (ctx.diff !== undefined) {
     const parsed = parseUnifiedDiff(ctx.diff.diff);
-    return filterIgnoredDiffFiles(parsed.files).included;
+    const filtered = filterIgnoredDiffFiles(parsed.files);
+    return { included: filtered.included, ignoredCount: filtered.ignoredPaths.length };
   }
 
   if (ctx.pullFiles !== undefined) {
@@ -34,10 +38,11 @@ function extractChangedFiles(ctx: PipelineContext): DiffFile[] {
       deletions: file.deletions,
       hunks: [],
     }));
-    return filterIgnoredDiffFiles(mapped).included;
+    const filtered = filterIgnoredDiffFiles(mapped);
+    return { included: filtered.included, ignoredCount: filtered.ignoredPaths.length };
   }
 
-  return [];
+  return { included: [], ignoredCount: 0 };
 }
 
 /**
@@ -46,8 +51,9 @@ function extractChangedFiles(ctx: PipelineContext): DiffFile[] {
 export const impactStage: PipelineStage = {
   name: "impact",
   async run(ctx: PipelineContext): Promise<StageOutcome> {
-    const diffFiles = extractChangedFiles(ctx);
+    const { included: diffFiles, ignoredCount } = extractChangedFiles(ctx);
     ctx.parsedDiffFiles = diffFiles;
+    ctx.ignoredDiffFileCount = ignoredCount;
 
     if (ctx.diffOnlyMode || ctx.moduleGraph === undefined) {
       return "skipped";

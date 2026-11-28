@@ -11,6 +11,7 @@ import { impactStage } from "../pipeline/impact.js";
 import { parseGraphStage } from "../pipeline/parse-graph.js";
 import { placeholderStages } from "../pipeline/placeholders.js";
 import { runPipeline } from "../pipeline/runner.js";
+import { signalsStage } from "../pipeline/signals.js";
 import type { PipelineContext, PipelineStage } from "../pipeline/types.js";
 
 class RunSupersededError extends Error {
@@ -65,6 +66,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
     fetchRepoStage,
     parseGraphStage,
     impactStage,
+    signalsStage,
     ...placeholderStages,
   ];
 
@@ -197,7 +199,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         queueWaitMs,
         durationMs: computeDurationMs(startedAt, finishedAt),
         stageTimings: result.stageTimings,
-        signals: {
+        signals: ctx.signals ?? {
           diffOnlyMode: ctx.diffOnlyMode,
           ...(ctx.diffOnlyReason !== undefined ? { diffOnlyReason: ctx.diffOnlyReason } : {}),
           impactTruncated: ctx.impactResult?.truncated ?? false,
