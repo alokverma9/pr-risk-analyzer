@@ -1,7 +1,8 @@
+import { createDb } from "@pra/db";
 import { createLogger, DEFAULT_SHUTDOWN_TIMEOUT_MS, loadConfig, type Logger } from "@pra/shared";
 import { buildApp } from "./app.js";
 
-function installShutdownHandlers(closeServer: () => Promise<void>, logger: Logger): void {
+function installShutdownHandlers(closeResources: () => Promise<void>, logger: Logger): void {
   let isShuttingDown = false;
 
   const handleSignal = (signal: NodeJS.Signals): void => {
@@ -17,7 +18,7 @@ function installShutdownHandlers(closeServer: () => Promise<void>, logger: Logge
     }, DEFAULT_SHUTDOWN_TIMEOUT_MS);
     forceTimer.unref();
 
-    void closeServer()
+    void closeResources()
       .then(() => {
         clearTimeout(forceTimer);
         logger.info("API server closed cleanly");
@@ -44,9 +45,20 @@ async function main(): Promise<void> {
     level: config.LOG_LEVEL,
     pretty: config.NODE_ENV === "development",
   });
+  const db = createDb(config, { logger });
 
-  const app = buildApp({ config, logger });
-  installShutdownHandlers(() => app.close(), logger);
+  const app = buildApp({
+    config,
+    logger,
+    readinessChecks: {
+      postgres: () => db.ping(),
+    },
+  });
+
+  installShutdownHandlers(async () => {
+    await app.close();
+    await db.disconnect();
+  }, logger);
 
   await app.listen({
     host: "0.0.0.0",

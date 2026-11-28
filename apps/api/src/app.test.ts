@@ -10,7 +10,7 @@ import {
   UpstreamError,
   ValidationError,
 } from "@pra/shared";
-import { type AppFastifyInstance, buildApp } from "./app.js";
+import { type AppFastifyInstance, buildApp, type ReadinessChecks } from "./app.js";
 
 const PEM_KIND = "RSA PRIVATE KEY";
 const TEST_PEM = [
@@ -43,10 +43,11 @@ describe("API skeleton", () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
-  function createTestApp(): AppFastifyInstance {
+  function createTestApp(readinessChecks?: ReadinessChecks): AppFastifyInstance {
     const app = buildApp({
       config: makeTestConfig(),
       logger: createLogger({ level: "silent" }),
+      readinessChecks,
     });
     apps.push(app);
     return app;
@@ -58,6 +59,39 @@ describe("API skeleton", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: "ok" });
+  });
+
+  it("returns 200 ready for GET /readyz when postgres check succeeds", async () => {
+    const app = createTestApp({
+      postgres: async () => Promise.resolve(),
+    });
+    const res = await app.inject({ method: "GET", url: "/readyz" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      status: "ready",
+      checks: { postgres: "ok" },
+    });
+  });
+
+  it("returns 503 not_ready for GET /readyz when postgres check fails or is unconfigured", async () => {
+    const unconfiguredApp = createTestApp();
+    const unconfiguredRes = await unconfiguredApp.inject({ method: "GET", url: "/readyz" });
+    expect(unconfiguredRes.statusCode).toBe(503);
+    expect(unconfiguredRes.json()).toEqual({
+      status: "not_ready",
+      checks: { postgres: "error" },
+    });
+
+    const failingApp = createTestApp({
+      postgres: async () => Promise.reject(new Error("ECONNREFUSED 127.0.0.1:5432")),
+    });
+    const failingRes = await failingApp.inject({ method: "GET", url: "/readyz" });
+    expect(failingRes.statusCode).toBe(503);
+    expect(failingRes.json()).toEqual({
+      status: "not_ready",
+      checks: { postgres: "error" },
+    });
   });
 
   it("returns problem+json 404 for unknown routes with requestId", async () => {

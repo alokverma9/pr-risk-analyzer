@@ -3,13 +3,14 @@ import fastify from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { AppConfig, Logger } from "@pra/shared";
 import { type AppFastifyInstance, registerErrorHandlers } from "./plugins/error-handler.js";
-import { healthRoutes } from "./routes/health.js";
+import { healthRoutes, type ReadinessChecks } from "./routes/health.js";
 
-export type { AppFastifyInstance };
+export type { AppFastifyInstance, ReadinessChecks };
 
 export interface BuildAppDeps {
   config: AppConfig;
   logger: Logger;
+  readinessChecks?: ReadinessChecks | undefined;
 }
 
 /**
@@ -27,7 +28,7 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
   app.setSerializerCompiler(serializerCompiler);
 
   registerErrorHandlers(app);
-  void app.register(healthRoutes);
+  void app.register(healthRoutes, { readinessChecks: deps.readinessChecks });
 
   return app;
 }
