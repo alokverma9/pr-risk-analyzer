@@ -117,3 +117,10 @@ Template:
 - **Decision:** Pin `typescript@6.0.3` (with `@types/node@24.19.4`), satisfying the spec's `5.x+` target and `typescript-eslint` peer constraints.
 - **Alternatives:** Upgrade to an alpha/canary `typescript-eslint` (unstable) or stay on `5.9.3` (older than `6.0.3`).
 - **Consequences:** Clean type-aware ESLint support without peer dependency overrides; revisit once `typescript-eslint` supports TypeScript 7.x.
+
+## ADR-017: Webhook signature precedence, lowercase hex, and installation ack shape
+- **Status:** Accepted · **Date:** 2026-11-28
+- **Context:** During Phase 3 implementation, three edge cases needed clarification across `API_SPEC.md`, `USER_STORIES.md` (US-01), and `TESTING.md`: (1) whether a missing `X-Hub-Signature-256` header returns `401 invalid_signature` or `400 missing_header`, (2) whether uppercase hex in `X-Hub-Signature-256` should be accepted or rejected, and (3) what `202` response body handled `installation` and `installation_repositories` events return when no `runId` is created.
+- **Decision:** (1) Return `401 invalid_signature` when `X-Hub-Signature-256` is absent, malformed, or mismatched (matching US-01 and `TESTING.md` §4), while missing `X-GitHub-Event` or `X-GitHub-Delivery` returns `400 missing_header`; (2) reject uppercase hex in `X-Hub-Signature-256` by comparing UTF-8 bytes of `sha256=${hmac.digest("hex")}` with `crypto.timingSafeEqual`; (3) return `202 {"status":"accepted"}` (without `runId`) for processed `installation` and `installation_repositories` events.
+- **Alternatives:** Returning `400 missing_header` for absent signature headers (rejected because US-01 explicitly requires `401`); case-normalizing hex before comparison (rejected to match GitHub's official Node verification algorithm and enforce lowercase hex strictly); returning `{"status":"ok"}` (rejected to keep `202` acceptance consistent with `pull_request`).
+- **Consequences:** Updated `docs/API_SPEC.md` §2 to match; `webhookResponseSchema` uses `runId: z.uuid().optional()` on `{ status: "accepted" }`.

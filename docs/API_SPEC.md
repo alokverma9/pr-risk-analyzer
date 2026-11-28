@@ -53,12 +53,12 @@ Never include stack traces, SQL, tokens or internal paths. `requestId` matches t
 
 | Header | Notes |
 |---|---|
-| `X-GitHub-Event` | e.g. `pull_request` |
-| `X-GitHub-Delivery` | GUID; idempotency key |
-| `X-Hub-Signature-256` | `sha256=<hex>` of the **raw body** with the webhook secret |
-| `Content-Type` | must be `application/json` |
+| `X-GitHub-Event` | e.g. `pull_request` (`400 missing_header` if absent) |
+| `X-GitHub-Delivery` | GUID; idempotency key (`400 missing_header` if absent) |
+| `X-Hub-Signature-256` | `sha256=<lowercase-hex>` of the **raw body** (`401 invalid_signature` if missing, malformed, or mismatched) |
+| `Content-Type` | must be `application/json` (`415 unsupported_media_type` otherwise) |
 
-**Processing order** (do not reorder): size limit → required headers → signature over raw bytes → JSON parse → zod validation → dedupe insert → business handling.
+**Processing order** (do not reorder): content-type & size limit → required event/delivery headers → signature over raw bytes → JSON parse → zod validation → dedupe insert → business handling.
 
 **Responses**
 
@@ -66,8 +66,9 @@ Never include stack traces, SQL, tokens or internal paths. `requestId` matches t
 |---|---|---|
 | `200` | `{"status":"pong"}` | `ping` event (after signature check) |
 | `202` | `{"status":"accepted","runId":"<uuid>"}` | PR event accepted and enqueued |
+| `202` | `{"status":"accepted"}` | Handled `installation` or `installation_repositories` event |
 | `202` | `{"status":"duplicate"}` | Delivery already seen |
-| `202` | `{"status":"ignored","reason":"action_not_handled"}` | Irrelevant event/action/draft |
+| `202` | `{"status":"ignored","reason":"<reason>"}` | Irrelevant event/action/draft/inactive installation (`action_not_handled`, `draft_pr`, `event_not_handled`, `installation_inactive`) |
 | `400/401/413/415` | problem+json | Rejected before persistence |
 | `503` | problem+json | Redis/DB unavailable (GitHub will show failure; redelivery possible) |
 

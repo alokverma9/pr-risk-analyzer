@@ -31,12 +31,12 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 ### Webhook and input handling
 | ID | Control | Phase | Status |
 |---|---|---|---|
-| S-01 | HMAC-SHA256 over raw body, `timingSafeEqual`, length check, GitHub test vector | 3 | ⬜ |
-| S-02 | Signature verified **before** JSON parse; nothing persisted on failure | 3 | ⬜ |
-| S-03 | Body size limit (default 5 MB), content-type must be `application/json` | 3 | ⬜ |
-| S-04 | zod validation of every field read from payloads; unknown fields ignored | 3 | ⬜ |
-| S-05 | Webhook secret rotation supported (current + previous) | 3/12 | ⬜ |
-| S-06 | Idempotent processing (delivery id, run unique key, job id) | 3/5 | ⬜ |
+| S-01 | HMAC-SHA256 over raw body, `timingSafeEqual`, length check, GitHub test vector | 3 | ✅ (`packages/github/src/webhook-signature.ts`, `packages/github/src/webhook-signature.test.ts`) |
+| S-02 | Signature verified **before** JSON parse; nothing persisted on failure | 3 | ✅ (`apps/api/src/routes/webhooks/github.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`) |
+| S-03 | Body size limit (default 5 MB), content-type must be `application/json` | 3 | ✅ (`apps/api/src/routes/webhooks/github.ts`, `apps/api/src/app.test.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`) |
+| S-04 | zod validation of every field read from payloads; unknown fields ignored | 3 | ✅ (`apps/api/src/routes/webhooks/schemas.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`) |
+| S-05 | Webhook secret rotation supported (current + previous) | 3/12 | 🟦 (`packages/github/src/webhook-signature.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`; full rotation E2E in Phase 12) |
+| S-06 | Idempotent processing (delivery id, run unique key, job id) | 3/5 | 🟦 (delivery dedupe, run unique key, and `jobId = runId` in `apps/api/src/services/webhook-ingestion.ts` & `packages/queue/src/queues.ts`; worker CAS + sweeper in Phase 5) |
 
 ### Rate limiting and DoS
 | ID | Control | Phase | Status |
@@ -63,7 +63,7 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 | G-02 | **SSRF guard:** outbound GitHub URLs built from IDs and fixed base URL; never fetch URLs from payload fields (`diff_url`, `patch_url`, etc.) | 4/12 | ⬜ |
 | G-03 | Octokit throttling + retry plugins; honor `Retry-After`; secondary rate limit handling | 4 | ⬜ |
 | G-04 | Installation tokens never logged or stored | 4 | ⬜ |
-| G-05 | Ignore events for deleted/suspended installations | 3 | ⬜ |
+| G-05 | Ignore events for deleted/suspended installations | 3 | ✅ (`apps/api/src/services/webhook-ingestion.ts`, `apps/api/src/routes/webhooks/github.int.test.ts`) |
 
 ### LLM and prompt injection
 | ID | Control | Phase | Status |
@@ -91,7 +91,7 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 |---|---|---|---|
 | H-01 | `@fastify/helmet` with strict CSP for the SPA (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy: no-referrer` | 12 | ⬜ |
 | H-02 | No CORS (same-origin only) | 11 | ⬜ |
-| H-03 | Generic error responses; no stack traces; request id included | 3 | ⬜ |
+| H-03 | Generic error responses; no stack traces; request id included | 3 | ✅ (`apps/api/src/plugins/error-handler.ts`, `apps/api/src/app.test.ts`) |
 | H-04 | `trustProxy` configured correctly behind Caddy so IP rate limiting uses the real client IP | 13 | ⬜ |
 
 ### Data
@@ -106,8 +106,8 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 ### Logging
 | ID | Control | Phase | Status |
 |---|---|---|---|
-| L-01 | Structured logs with `requestId`, `deliveryId`, `runId` | 1/3 | 🟦 (`requestId` via `apps/api/src/app.ts` and `packages/shared/src/logger.ts`; `deliveryId`/`runId` in Phase 3) |
-| L-02 | Audit-style log lines for: signature failure, install changes, login, logout | 3/11 | ⬜ |
+| L-01 | Structured logs with `requestId`, `deliveryId`, `runId` | 1/3 | ✅ (`apps/api/src/app.ts`, `packages/shared/src/logger.ts`, `apps/api/src/services/webhook-ingestion.ts`) |
+| L-02 | Audit-style log lines for: signature failure, install changes, login, logout | 3/11 | 🟦 (signature failure and install lifecycle logged in `apps/api/src/routes/webhooks/github.ts` & `apps/api/src/services/webhook-ingestion.ts`; login/logout in Phase 11) |
 | L-03 | pino `redact` for `authorization`, `cookie`, `*.token`, `*.privateKey`, `*.secret`, `*.password`; unit test proves redaction | 1 | ✅ (`packages/shared/src/logger.ts`, `packages/shared/src/logger.test.ts`) |
 
 ### Supply chain and CI
