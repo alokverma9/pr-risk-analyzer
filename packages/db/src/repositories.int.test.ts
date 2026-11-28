@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createLogger } from "@pra/shared";
+import { seedDatabase } from "./seed.js";
 import {
   createDb,
   type Database,
@@ -538,5 +540,18 @@ describe("PostgreSQL schema, constraints, and repositories (integration)", () =>
         status: "error",
       }),
     ).rejects.toThrow();
+  });
+
+  it("populates realistic seed data idempotently", { timeout: 15_000 }, async () => {
+    const logger = createLogger({ level: "silent" });
+    const first = await seedDatabase(db, logger, new Date("2026-11-28T06:00:00.000Z"));
+    expect(first.repositories).toBe(3);
+    expect(first.runs).toBe(200);
+    expect(first.assessments).toBeGreaterThan(100);
+    expect(first.usageRecords).toBeGreaterThan(100);
+
+    const second = await seedDatabase(db, logger, new Date("2026-11-28T06:00:00.000Z"));
+    expect(second).toEqual(first);
+    expect(await db.client.analysisRun.count()).toBe(200);
   });
 });
