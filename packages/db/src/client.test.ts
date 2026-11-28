@@ -8,6 +8,7 @@ import {
   MAX_PG_BIGINT,
   toApiId,
 } from "./client.js";
+import { assertNotProduction } from "./seed.js";
 
 describe("BigInt ID helpers", () => {
   it("converts BigInt values to decimal strings", () => {
@@ -68,5 +69,25 @@ describe("Database client factory and singleton", () => {
     await disconnectSingletonDb();
     const third = getDb(config);
     expect(third).not.toBe(first);
+  });
+});
+
+describe("Seed production guard", () => {
+  it("throws when NODE_ENV is production", () => {
+    expect(() => {
+      assertNotProduction("production");
+    }).toThrow(/production/i);
+  });
+
+  it("allows development and test environments", () => {
+    expect(() => {
+      assertNotProduction("development");
+    }).not.toThrow();
+    expect(() => {
+      assertNotProduction("test");
+    }).not.toThrow();
+    expect(() => {
+      assertNotProduction(undefined);
+    }).not.toThrow();
   });
 });
