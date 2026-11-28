@@ -1,0 +1,10 @@
+[
+  {
+    "filename": "src/rate-limit.ts",
+    "status": "modified",
+    "additions": 4,
+    "deletions": 1,
+    "changes": 5,
+    "patch": "@@ -1,4 +1,6 @@\n export function checkRateLimit(remaining: number): boolean {\n-  return remaining > 0;\n+  if (remaining <= 0) {\n+    return false;\n+  }\n+  return true;\n }"
+  }
+]

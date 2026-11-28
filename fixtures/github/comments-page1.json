@@ -1,0 +1,12 @@
+[
+  {
+    "id": 9001,
+    "body": "Looks good overall, please check edge cases.",
+    "user": {
+      "login": "reviewer-one",
+      "type": "User"
+    },
+    "created_at": "2026-11-28T10:00:00Z",
+    "updated_at": "2026-11-28T10:00:00Z"
+  }
+]

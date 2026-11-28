@@ -1,0 +1,16 @@
+{
+  "id": 100042,
+  "number": 42,
+  "state": "open",
+  "draft": false,
+  "merged": false,
+  "title": "feat: add rate limiter middleware",
+  "head": {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ref": "feat/rate-limiter"
+  },
+  "base": {
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "ref": "main"
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "filename": "src/rate-limit.test.ts",
+    "status": "added",
+    "additions": 10,
+    "deletions": 0,
+    "changes": 10,
+    "previous_filename": "src/old-rate-limit.test.ts"
+  }
+]
