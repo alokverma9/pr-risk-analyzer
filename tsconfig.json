@@ -6,6 +6,7 @@
   },
   "include": [
     "vitest.config.ts",
+    "apps/dashboard/vite.config.ts",
     "test/**/*.ts",
     "scripts/**/*.ts",
     "packages/db/prisma.config.ts",
@@ -19,6 +20,7 @@
     { "path": "./packages/analyzer" },
     { "path": "./packages/llm" },
     { "path": "./apps/api" },
-    { "path": "./apps/worker" }
+    { "path": "./apps/worker" },
+    { "path": "./apps/dashboard" }
   ]
 }

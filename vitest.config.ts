@@ -7,8 +7,22 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["packages/**/*.test.ts", "apps/**/*.test.ts", "test/**/*.test.ts"],
+          include: [
+            "packages/**/*.test.ts",
+            "apps/api/**/*.test.ts",
+            "apps/worker/**/*.test.ts",
+            "test/**/*.test.ts",
+          ],
           exclude: ["**/*.int.test.ts", "**/node_modules/**", "**/dist/**"],
+        },
+      },
+      {
+        test: {
+          name: "dashboard",
+          environment: "jsdom",
+          include: ["apps/dashboard/**/*.test.ts", "apps/dashboard/**/*.test.tsx"],
+          exclude: ["**/node_modules/**", "**/dist/**"],
+          setupFiles: ["apps/dashboard/src/test/setup.ts"],
         },
       },
       {
