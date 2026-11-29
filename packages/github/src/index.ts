@@ -4,6 +4,12 @@ export {
   type GithubAppClient,
   type GithubAppConfig,
 } from "./app.js";
+export {
+  upsertPullRequestComment,
+  type UpsertCommentAction,
+  type UpsertPullRequestCommentInput,
+  type UpsertPullRequestCommentResult,
+} from "./comment-upsert.js";
 export { DiffTooLargeError, mapGithubError, type GithubErrorContext } from "./errors.js";
 export {
   createInstallationClient,
