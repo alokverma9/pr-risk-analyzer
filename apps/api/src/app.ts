@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fastifyCookie from "@fastify/cookie";
 import fastify, { type FastifyRequest } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
 import type { PrismaClient } from "@pra/db";
 import type { PrAnalysisQueue } from "@pra/queue";
 import {
@@ -14,10 +15,12 @@ import { createGitHubOAuthClient, type GitHubOAuthClient } from "./auth/github-o
 import { authRoutes, deriveCookieSecret } from "./auth/routes.js";
 import type { DashboardSession, SessionStore } from "./auth/session-store.js";
 import { type AppFastifyInstance, registerErrorHandlers } from "./plugins/error-handler.js";
+import { registerRateLimit } from "./plugins/rate-limit.js";
 import { hasSpaBuild, spaStaticPlugin } from "./plugins/spa-static.js";
 import { healthRoutes, type ReadinessChecks } from "./routes/health.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { v1StatsRoutes } from "./routes/v1/stats.js";
+import type { FailedSignatureLimiter } from "./routes/webhooks/failed-signature-limiter.js";
 import { githubWebhookRoutes } from "./routes/webhooks/github.js";
 
 export type { AppFastifyInstance, ReadinessChecks };
@@ -27,11 +30,13 @@ export interface BuildAppDeps {
   logger: Logger;
   readinessChecks?: ReadinessChecks | undefined;
   db?: PrismaClient | undefined;
+  redis?: Redis | undefined;
   queue?: PrAnalysisQueue | undefined;
   metrics?: MetricsRegistry | undefined;
   sessionStore?: SessionStore | undefined;
   oauthClient?: GitHubOAuthClient | undefined;
   authenticate?: ((request: FastifyRequest) => Promise<DashboardSession>) | undefined;
+  failedSignatureLimiter?: FailedSignatureLimiter | undefined;
   dashboardDistDir?: string | undefined;
   now?: (() => Date) | undefined;
 }
@@ -55,6 +60,7 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
   void app.register(fastifyCookie, {
     secret: deriveCookieSecret(deps.config.GITHUB_CLIENT_SECRET),
   });
+  registerRateLimit(app, { redis: deps.redis });
 
   registerErrorHandlers(app, {
     skipNotFoundHandler: hasSpaBuild(deps.dashboardDistDir),
@@ -86,8 +92,10 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
   void app.register(githubWebhookRoutes, {
     config: deps.config,
     db: deps.db,
+    redis: deps.redis,
     queue: deps.queue,
     metrics,
+    failedSignatureLimiter: deps.failedSignatureLimiter,
     now: deps.now,
   });
 

@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { fromApiId, type PrismaClient, stats } from "@pra/db";
 import { type AppConfig, NotFoundError, UpstreamError, ValidationError } from "@pra/shared";
 import type { DashboardSession, SessionStore } from "../../auth/session-store.js";
+import { API_V1_ROUTE_RATE_LIMIT } from "../../plugins/rate-limit.js";
 import {
   assertRepoAccess,
   createRequireSessionHook,
@@ -104,6 +105,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/me",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         response: {
           200: meResponseSchema,
@@ -123,6 +125,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/repositories",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         querystring: dateRangeQuerySchema,
         response: {
@@ -148,6 +151,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/repositories/:repoId/summary",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         params: repoIdParamsSchema,
         querystring: dateRangeQuerySchema,
@@ -180,6 +184,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/repositories/:repoId/timeseries",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         params: repoIdParamsSchema,
         querystring: timeseriesQuerySchema,
@@ -225,6 +230,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/repositories/:repoId/runs",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         params: repoIdParamsSchema,
         querystring: runsListQuerySchema,
@@ -261,6 +267,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
   app.get(
     "/api/v1/runs/:runId",
     {
+      config: { rateLimit: API_V1_ROUTE_RATE_LIMIT },
       schema: {
         params: runIdParamsSchema,
         response: {

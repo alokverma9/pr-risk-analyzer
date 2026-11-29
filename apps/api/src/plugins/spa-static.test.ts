@@ -69,6 +69,7 @@ describe("SPA static serving, strict CSP, and no CORS", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe-inline");
     expect(spaRes.headers["x-content-type-options"]).toBe("nosniff");
+    expect(spaRes.headers["strict-transport-security"]).toContain("max-age=");
     expect(spaRes.headers["referrer-policy"]).toBe("no-referrer");
     expect(spaRes.headers["access-control-allow-origin"]).toBeUndefined();
 

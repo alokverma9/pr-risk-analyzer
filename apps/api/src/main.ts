@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     config,
     logger,
     db: db.client,
+    redis,
     queue,
     metrics,
     sessionStore,

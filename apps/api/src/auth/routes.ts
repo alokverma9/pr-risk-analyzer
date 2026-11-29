@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type AppConfig, UnauthorizedError, UpstreamError } from "@pra/shared";
+import { AUTH_ROUTE_RATE_LIMIT } from "../plugins/rate-limit.js";
 import {
   computeCodeChallenge,
   generateCodeVerifier,
@@ -77,21 +78,26 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, 
     return options.sessionStore;
   };
 
-  app.get("/auth/github/login", async (_request, reply) => {
-    const state = generateOAuthState();
-    const codeVerifier = generateCodeVerifier();
-    const codeChallenge = computeCodeChallenge(codeVerifier);
+  app.get(
+    "/auth/github/login",
+    { config: { rateLimit: AUTH_ROUTE_RATE_LIMIT } },
+    async (_request, reply) => {
+      const state = generateOAuthState();
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = computeCodeChallenge(codeVerifier);
 
-    const payload = JSON.stringify({ state, codeVerifier });
-    reply.setCookie(OAUTH_COOKIE_NAME, payload, OAUTH_COOKIE_OPTIONS);
+      const payload = JSON.stringify({ state, codeVerifier });
+      reply.setCookie(OAUTH_COOKIE_NAME, payload, OAUTH_COOKIE_OPTIONS);
 
-    const authorizeUrl = options.oauthClient.buildAuthorizeUrl({ state, codeChallenge });
-    return reply.redirect(authorizeUrl);
-  });
+      const authorizeUrl = options.oauthClient.buildAuthorizeUrl({ state, codeChallenge });
+      return reply.redirect(authorizeUrl);
+    },
+  );
 
   app.get(
     "/auth/github/callback",
     {
+      config: { rateLimit: AUTH_ROUTE_RATE_LIMIT },
       schema: {
         querystring: callbackQuerySchema,
       },
@@ -170,20 +176,24 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, 
     },
   );
 
-  app.post("/auth/logout", async (request, reply) => {
-    const originHeader = request.headers.origin;
-    if (originHeader === undefined || originHeader !== expectedOrigin) {
-      throw new UnauthorizedError("Invalid request origin");
-    }
+  app.post(
+    "/auth/logout",
+    { config: { rateLimit: AUTH_ROUTE_RATE_LIMIT } },
+    async (request, reply) => {
+      const originHeader = request.headers.origin;
+      if (originHeader === undefined || originHeader !== expectedOrigin) {
+        throw new UnauthorizedError("Invalid request origin");
+      }
 
-    const sessionId = request.cookies[SESSION_COOKIE_NAME];
-    if (sessionId !== undefined && options.sessionStore !== undefined) {
-      await options.sessionStore.delete(sessionId);
-    }
+      const sessionId = request.cookies[SESSION_COOKIE_NAME];
+      if (sessionId !== undefined && options.sessionStore !== undefined) {
+        await options.sessionStore.delete(sessionId);
+      }
 
-    reply.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-    request.log.info({ event: "auth.logout" }, "Dashboard user logged out");
+      reply.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+      request.log.info({ event: "auth.logout" }, "Dashboard user logged out");
 
-    return reply.code(204).send();
-  });
+      return reply.code(204).send();
+    },
+  );
 };
