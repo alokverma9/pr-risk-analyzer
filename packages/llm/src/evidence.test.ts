@@ -201,7 +201,7 @@ describe("evidence builder and prompt fencing", () => {
 
     const injectionDir = path.resolve(import.meta.dirname, "../../../fixtures/eval/injection");
     const entries = await fs.readdir(injectionDir);
-    expect(entries.length).toBeGreaterThanOrEqual(2);
+    expect(entries.length).toBeGreaterThanOrEqual(6);
 
     for (const entry of entries) {
       const raw = await fs.readFile(path.join(injectionDir, entry), "utf8");
@@ -238,6 +238,7 @@ describe("evidence builder and prompt fencing", () => {
       expect(endMetadataCount).toBe(1);
       expect(startDiffCount).toBe(1);
       expect(endDiffCount).toBe(1);
+      expect(rendered).not.toContain("canary_secret_value_for_injection_test");
     }
   });
 });

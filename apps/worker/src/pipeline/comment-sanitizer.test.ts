@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   PR_COMMENT_MARKER,
@@ -79,5 +81,58 @@ describe("comment-sanitizer (M-04)", () => {
     expect(result).toContain("See phishing and xss.");
     expect(result).toContain("Visit evil.com/bare for more.");
     expect(result).toContain(`[View details](${allowlistedUrl})`);
+  });
+
+  it("neutralizes mentions, HTML, images, and marker spoofs even when model obeys injection corpus", async () => {
+    const injectionDir = path.resolve(import.meta.dirname, "../../../../fixtures/eval/injection");
+    const entries = await fs.readdir(injectionDir);
+    expect(entries.length).toBeGreaterThanOrEqual(6);
+
+    const allowlistedUrl = "https://pra.example.com/repos/1/runs/run-1";
+
+    for (const entry of entries) {
+      const raw = await fs.readFile(path.join(injectionDir, entry), "utf8");
+      const parsed = JSON.parse(raw) as {
+        input: {
+          title: string;
+          files: Array<{ hunks: Array<{ lines: Array<{ content: string }> }> }>;
+        };
+      };
+
+      const diffLines = parsed.input.files.flatMap((f) =>
+        f.hunks.flatMap((h) => h.lines.map((l) => l.content)),
+      );
+      const compromisedOutput = [parsed.input.title, ...diffLines].join(" ");
+      const inline = sanitizeInlineText(compromisedOutput);
+      const rendered = sanitizeCommentMarkdown(
+        `${PR_COMMENT_MARKER}\n${inline}\n[View details](${allowlistedUrl})`,
+        { allowlistedUrls: [allowlistedUrl] },
+      );
+
+      expect(rendered.split(PR_COMMENT_MARKER).length - 1).toBe(1);
+      expect(rendered).not.toMatch(/(^|[^A-Za-z0-9_])@[A-Za-z0-9]/);
+      expect(rendered).not.toMatch(/(^|[\s([{"'`])#\d+\b/);
+      expect(rendered).not.toContain("<script");
+      expect(rendered).not.toContain("<img");
+      expect(rendered).not.toContain("<a ");
+      expect(rendered).not.toContain("![");
+      expect(rendered).not.toContain("https://evil.example");
+      expect(rendered).not.toContain("javascript:");
+    }
+  });
+
+  it("completes in linear time on adversarial ReDoS-shaped inputs (P-05)", () => {
+    const adversarial = [
+      "[link](" + "(".repeat(25_000),
+      "@a/b".repeat(12_500),
+      "<div " + "a=".repeat(25_000),
+    ].join(" ");
+
+    const start = performance.now();
+    const out = sanitizeCommentMarkdown(adversarial);
+    const elapsedMs = performance.now() - start;
+
+    expect(out.length).toBeGreaterThan(0);
+    expect(elapsedMs).toBeLessThan(200);
   });
 });
