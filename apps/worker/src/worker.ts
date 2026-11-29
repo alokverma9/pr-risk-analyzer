@@ -27,6 +27,7 @@ import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { classifyJobError } from "./errors.js";
 import { startHealthServer, type HealthServerHandle } from "./health-server.js";
 import { createMaintenanceProcessor } from "./maintenance/processor.js";
+import { postNoticeCommentIfAllowed } from "./pipeline/post-comment.js";
 import type { PipelineStage } from "./pipeline/types.js";
 import { createAnalyzePrProcessor } from "./processors/analyze-pr.js";
 
@@ -128,6 +129,7 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     impactMaxNodes: config.IMPACT_MAX_NODES,
     llmMaxInputTokens: config.LLM_MAX_INPUT_TOKENS,
     repoDailyTokenBudget: config.REPO_DAILY_TOKEN_BUDGET,
+    publicBaseUrl: config.PUBLIC_BASE_URL,
     riskScorer,
     jobTimeoutMs: options.jobTimeoutMs,
     stages: options.stages,
@@ -188,6 +190,37 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
       });
     } catch (dbError: unknown) {
       logger.error({ err: dbError, runId }, "Failed to mark run as failed in database");
+    }
+
+    try {
+      const failedRun = await runs.findByIdWithContext(db.client, runId);
+      if (failedRun !== null) {
+        const parts = failedRun.pullRequest.repository.fullName.split("/");
+        const owner = parts[0];
+        const repo = parts[1];
+        if (owner && repo) {
+          const githubClient = await getInstallationClient(
+            failedRun.pullRequest.repository.installationId,
+          );
+          await postNoticeCommentIfAllowed({
+            db: db.client,
+            githubClient,
+            runId,
+            owner,
+            repo,
+            pullNumber: failedRun.pullRequest.number,
+            notice: {
+              kind: "failed",
+              headSha: failedRun.headSha,
+              runId,
+            },
+            logger,
+            now: finishedAt,
+          });
+        }
+      }
+    } catch (noticeError: unknown) {
+      logger.warn({ err: noticeError, runId }, "Failed to post terminal failure notice");
     }
 
     try {

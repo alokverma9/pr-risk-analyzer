@@ -47,6 +47,9 @@ export interface PipelineContext {
   maxSurfaceFileBytes?: number | undefined;
   llmMaxInputTokens?: number | undefined;
   dailyTokenBudget?: number | undefined;
+  publicBaseUrl?: string | undefined;
+  startedAt?: Date | undefined;
+  isPullRequestClosed?: boolean | undefined;
   db?: DbClient | undefined;
   githubClient: GithubInstallationClient;
   riskScorer?: RiskScorer | undefined;
@@ -67,6 +70,7 @@ export interface PipelineContext {
   evidenceTruncated?: boolean | undefined;
   diffOnlyMode: boolean;
   diffOnlyReason?: string | undefined;
+  commentId?: bigint | undefined;
   skippedStages: StageName[];
 }
 

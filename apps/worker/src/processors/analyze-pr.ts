@@ -11,7 +11,11 @@ import { fetchRepoStage } from "../pipeline/fetch-repo.js";
 import { impactStage } from "../pipeline/impact.js";
 import { BudgetExceededError, llmStage } from "../pipeline/llm.js";
 import { parseGraphStage } from "../pipeline/parse-graph.js";
-import { placeholderStages } from "../pipeline/placeholders.js";
+import {
+  buildDocsUrl,
+  postCommentStage,
+  postNoticeCommentIfAllowed,
+} from "../pipeline/post-comment.js";
 import { runPipeline } from "../pipeline/runner.js";
 import { signalsStage } from "../pipeline/signals.js";
 import type { PipelineContext, PipelineStage } from "../pipeline/types.js";
@@ -33,6 +37,7 @@ export interface AnalyzePrProcessorDeps {
   impactMaxNodes?: number | undefined;
   llmMaxInputTokens?: number | undefined;
   repoDailyTokenBudget?: number | undefined;
+  publicBaseUrl?: string | undefined;
   riskScorer?: RiskScorer | undefined;
   jobTimeoutMs?: number | undefined;
   stages?: readonly PipelineStage[] | undefined;
@@ -73,7 +78,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
     impactStage,
     signalsStage,
     llmStage,
-    ...placeholderStages,
+    postCommentStage,
   ];
 
   return async function processAnalyzePrJob(job: Job): Promise<void> {
@@ -183,6 +188,8 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         llmMaxInputTokens: deps.llmMaxInputTokens,
         dailyTokenBudget:
           runContext.pullRequest.repository.dailyTokenBudget ?? deps.repoDailyTokenBudget,
+        publicBaseUrl: deps.publicBaseUrl,
+        startedAt,
         db: deps.db,
         githubClient,
         riskScorer: deps.riskScorer,
@@ -219,6 +226,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           ...(ctx.diffOnlyReason !== undefined ? { diffOnlyReason: ctx.diffOnlyReason } : {}),
           impactTruncated: ctx.impactResult?.truncated ?? false,
         },
+        ...(ctx.commentId !== undefined ? { commentId: ctx.commentId } : {}),
       });
 
       repoLog.info(
@@ -247,6 +255,25 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
 
       if (error instanceof DiffTooLargeError) {
         const finishedAt = nowFn();
+        const commentId =
+          ctx !== undefined
+            ? await postNoticeCommentIfAllowed({
+                db: deps.db,
+                githubClient: ctx.githubClient,
+                runId,
+                owner,
+                repo,
+                pullNumber: runContext.pullRequest.number,
+                notice: {
+                  kind: "diff_too_large",
+                  headSha: runContext.headSha,
+                  limitDescription: `${String(Math.round(deps.maxDiffBytes / 1024))} KB`,
+                  docsUrl: buildDocsUrl(deps.publicBaseUrl),
+                },
+                logger: repoLog,
+                now: finishedAt,
+              })
+            : null;
         await runs.finish(deps.db, {
           runId,
           status: "skipped",
@@ -254,6 +281,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           finishedAt,
           queueWaitMs,
           durationMs: computeDurationMs(startedAt, finishedAt),
+          ...(commentId !== null ? { commentId } : {}),
         });
         repoLog.info("Analysis run skipped due to diff_too_large");
         return;
@@ -261,6 +289,24 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
 
       if (error instanceof BudgetExceededError) {
         const finishedAt = nowFn();
+        const commentId =
+          ctx !== undefined
+            ? await postNoticeCommentIfAllowed({
+                db: deps.db,
+                githubClient: ctx.githubClient,
+                runId,
+                owner,
+                repo,
+                pullNumber: runContext.pullRequest.number,
+                notice: {
+                  kind: "budget_exceeded",
+                  headSha: runContext.headSha,
+                  resetTimeUtc: "00:00",
+                },
+                logger: repoLog,
+                now: finishedAt,
+              })
+            : null;
         await runs.finish(deps.db, {
           runId,
           status: "skipped",
@@ -268,6 +314,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           finishedAt,
           queueWaitMs,
           durationMs: computeDurationMs(startedAt, finishedAt),
+          ...(commentId !== null ? { commentId } : {}),
         });
         repoLog.info("Analysis run skipped due to budget_exceeded");
         return;
