@@ -175,4 +175,27 @@ describe("loadConfig", () => {
       expect(message).not.toContain(canarySecret);
     }
   });
+
+  it("supports opencode provider with OPENCODE_API_KEY alone and enforces active provider key", () => {
+    const opencodeEnv = makeValidEnv({
+      LLM_PROVIDER: "opencode",
+      OPENCODE_API_KEY: "test-opencode-key-placeholder",
+      LLM_MODEL: "gpt-5",
+    });
+    delete opencodeEnv.ANTHROPIC_API_KEY;
+
+    const config = loadConfig(opencodeEnv);
+    expect(config.LLM_PROVIDER).toBe("opencode");
+    expect(config.OPENCODE_API_KEY).toBe("test-opencode-key-placeholder");
+    expect(config.OPENCODE_BASE_URL).toBe("https://opencode.ai/zen/v1");
+    expect(config.ANTHROPIC_API_KEY).toBeUndefined();
+
+    const missingOpencodeKey = makeValidEnv({ LLM_PROVIDER: "opencode" });
+    delete missingOpencodeKey.ANTHROPIC_API_KEY;
+    expect(() => loadConfig(missingOpencodeKey)).toThrow(/OPENCODE_API_KEY/);
+
+    const missingAnthropicKey = makeValidEnv();
+    delete missingAnthropicKey.ANTHROPIC_API_KEY;
+    expect(() => loadConfig(missingAnthropicKey)).toThrow(/ANTHROPIC_API_KEY/);
+  });
 });

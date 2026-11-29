@@ -12,6 +12,8 @@ export const ERROR_CODES = {
   SERVICE_UNAVAILABLE: "service_unavailable",
   UNRECOVERABLE_JOB: "unrecoverable_job",
   DIFF_TOO_LARGE: "diff_too_large",
+  LLM_INVALID_OUTPUT: "llm_invalid_output",
+  BUDGET_EXCEEDED: "budget_exceeded",
   INTERNAL_ERROR: "internal_error",
 } as const;
 
@@ -28,7 +30,9 @@ export const DEFAULT_LOG_LEVEL = "info";
 export const DEFAULT_PORT = 3000;
 export const DEFAULT_WORKER_HTTP_PORT = 9101;
 export const DEFAULT_SESSION_TTL_HOURS = 8;
+export const DEFAULT_LLM_PROVIDER = "anthropic" as const;
 export const DEFAULT_LLM_MODEL = "claude-sonnet-4-5";
+export const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/zen/v1";
 export const DEFAULT_LLM_MAX_INPUT_TOKENS = 60_000;
 export const DEFAULT_LLM_MAX_OUTPUT_TOKENS = 2_048;
 export const DEFAULT_REPO_DAILY_TOKEN_BUDGET = 500_000;

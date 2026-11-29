@@ -6,11 +6,13 @@ import {
   DEFAULT_LLM_MAX_INPUT_TOKENS,
   DEFAULT_LLM_MAX_OUTPUT_TOKENS,
   DEFAULT_LLM_MODEL,
+  DEFAULT_LLM_PROVIDER,
   DEFAULT_LOG_LEVEL,
   DEFAULT_MAX_DIFF_BYTES,
   DEFAULT_MAX_GRAPH_FILES,
   DEFAULT_MAX_TARBALL_MB,
   DEFAULT_NODE_ENV,
+  DEFAULT_OPENCODE_BASE_URL,
   DEFAULT_PORT,
   DEFAULT_REPO_DAILY_TOKEN_BUDGET,
   DEFAULT_SESSION_TTL_HOURS,
@@ -80,54 +82,78 @@ const positiveIntFromEnv = (defaultValue: number) =>
   z.coerce.number().int().positive().default(defaultValue);
 
 /** Canonical environment variable schema matching docs/TECH_STACK.md §8. */
-export const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default(DEFAULT_NODE_ENV),
-  LOG_LEVEL: z
-    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
-    .default(DEFAULT_LOG_LEVEL),
-  PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
-  WORKER_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_WORKER_HTTP_PORT),
-  PUBLIC_BASE_URL: z.string().trim().pipe(z.url("Must be a valid URL")),
-  DATABASE_URL: z
-    .string()
-    .trim()
-    .min(1, "Required")
-    .refine(
-      (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
-      "Must be a PostgreSQL connection URL",
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default(DEFAULT_NODE_ENV),
+    LOG_LEVEL: z
+      .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+      .default(DEFAULT_LOG_LEVEL),
+    PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
+    WORKER_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_WORKER_HTTP_PORT),
+    PUBLIC_BASE_URL: z.string().trim().pipe(z.url("Must be a valid URL")),
+    DATABASE_URL: z
+      .string()
+      .trim()
+      .min(1, "Required")
+      .refine(
+        (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
+        "Must be a PostgreSQL connection URL",
+      ),
+    REDIS_URL: z
+      .string()
+      .trim()
+      .min(1, "Required")
+      .refine(
+        (value) => value.startsWith("redis://") || value.startsWith("rediss://"),
+        "Must be a Redis connection URL",
+      ),
+    GITHUB_APP_ID: z.coerce.number().int().positive("Must be a positive integer"),
+    GITHUB_APP_PRIVATE_KEY: privateKeySchema,
+    GITHUB_WEBHOOK_SECRET: z.string().min(1, "Required"),
+    GITHUB_WEBHOOK_SECRET_PREVIOUS: z.preprocess(
+      emptyStringToUndefined,
+      z.string().min(1).optional(),
     ),
-  REDIS_URL: z
-    .string()
-    .trim()
-    .min(1, "Required")
-    .refine(
-      (value) => value.startsWith("redis://") || value.startsWith("rediss://"),
-      "Must be a Redis connection URL",
-    ),
-  GITHUB_APP_ID: z.coerce.number().int().positive("Must be a positive integer"),
-  GITHUB_APP_PRIVATE_KEY: privateKeySchema,
-  GITHUB_WEBHOOK_SECRET: z.string().min(1, "Required"),
-  GITHUB_WEBHOOK_SECRET_PREVIOUS: z.preprocess(
-    emptyStringToUndefined,
-    z.string().min(1).optional(),
-  ),
-  GITHUB_CLIENT_ID: z.string().trim().min(1, "Required"),
-  GITHUB_CLIENT_SECRET: z.string().min(1, "Required"),
-  SESSION_TTL_HOURS: positiveIntFromEnv(DEFAULT_SESSION_TTL_HOURS),
-  METRICS_TOKEN: z.string().min(1, "Required"),
-  ANTHROPIC_API_KEY: z.string().min(1, "Required"),
-  LLM_MODEL: z.string().trim().min(1, "Required").default(DEFAULT_LLM_MODEL),
-  LLM_MAX_INPUT_TOKENS: positiveIntFromEnv(DEFAULT_LLM_MAX_INPUT_TOKENS),
-  LLM_MAX_OUTPUT_TOKENS: positiveIntFromEnv(DEFAULT_LLM_MAX_OUTPUT_TOKENS),
-  REPO_DAILY_TOKEN_BUDGET: positiveIntFromEnv(DEFAULT_REPO_DAILY_TOKEN_BUDGET),
-  WORKER_CONCURRENCY: positiveIntFromEnv(DEFAULT_WORKER_CONCURRENCY),
-  JOB_ATTEMPTS: positiveIntFromEnv(DEFAULT_JOB_ATTEMPTS),
-  MAX_DIFF_BYTES: positiveIntFromEnv(DEFAULT_MAX_DIFF_BYTES),
-  MAX_TARBALL_MB: positiveIntFromEnv(DEFAULT_MAX_TARBALL_MB),
-  MAX_GRAPH_FILES: positiveIntFromEnv(DEFAULT_MAX_GRAPH_FILES),
-  IMPACT_MAX_DEPTH: positiveIntFromEnv(DEFAULT_IMPACT_MAX_DEPTH),
-  IMPACT_MAX_NODES: positiveIntFromEnv(DEFAULT_IMPACT_MAX_NODES),
-});
+    GITHUB_CLIENT_ID: z.string().trim().min(1, "Required"),
+    GITHUB_CLIENT_SECRET: z.string().min(1, "Required"),
+    SESSION_TTL_HOURS: positiveIntFromEnv(DEFAULT_SESSION_TTL_HOURS),
+    METRICS_TOKEN: z.string().min(1, "Required"),
+    LLM_PROVIDER: z.enum(["anthropic", "opencode"]).default(DEFAULT_LLM_PROVIDER),
+    ANTHROPIC_API_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+    OPENCODE_API_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+    OPENCODE_BASE_URL: z
+      .string()
+      .trim()
+      .pipe(z.url("Must be a valid URL"))
+      .default(DEFAULT_OPENCODE_BASE_URL),
+    LLM_MODEL: z.string().trim().min(1, "Required").default(DEFAULT_LLM_MODEL),
+    LLM_MAX_INPUT_TOKENS: positiveIntFromEnv(DEFAULT_LLM_MAX_INPUT_TOKENS),
+    LLM_MAX_OUTPUT_TOKENS: positiveIntFromEnv(DEFAULT_LLM_MAX_OUTPUT_TOKENS),
+    REPO_DAILY_TOKEN_BUDGET: positiveIntFromEnv(DEFAULT_REPO_DAILY_TOKEN_BUDGET),
+    WORKER_CONCURRENCY: positiveIntFromEnv(DEFAULT_WORKER_CONCURRENCY),
+    JOB_ATTEMPTS: positiveIntFromEnv(DEFAULT_JOB_ATTEMPTS),
+    MAX_DIFF_BYTES: positiveIntFromEnv(DEFAULT_MAX_DIFF_BYTES),
+    MAX_TARBALL_MB: positiveIntFromEnv(DEFAULT_MAX_TARBALL_MB),
+    MAX_GRAPH_FILES: positiveIntFromEnv(DEFAULT_MAX_GRAPH_FILES),
+    IMPACT_MAX_DEPTH: positiveIntFromEnv(DEFAULT_IMPACT_MAX_DEPTH),
+    IMPACT_MAX_NODES: positiveIntFromEnv(DEFAULT_IMPACT_MAX_NODES),
+  })
+  .superRefine((data, ctx) => {
+    if (data.LLM_PROVIDER === "anthropic" && data.ANTHROPIC_API_KEY === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ANTHROPIC_API_KEY"],
+        message: "Required when LLM_PROVIDER is anthropic",
+      });
+    }
+    if (data.LLM_PROVIDER === "opencode" && data.OPENCODE_API_KEY === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OPENCODE_API_KEY"],
+        message: "Required when LLM_PROVIDER is opencode",
+      });
+    }
+  });
 
 export type AppConfig = z.infer<typeof envSchema>;
 
