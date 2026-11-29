@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@pra/db";
 import { verifyWebhookSignature } from "@pra/github";
@@ -8,11 +9,13 @@ import {
   AppError,
   ERROR_CODES,
   type MetricsRegistry,
+  RateLimitedError,
   UnauthorizedError,
   UpstreamError,
   ValidationError,
   WEBHOOK_BODY_LIMIT_BYTES,
 } from "@pra/shared";
+import { WEBHOOK_ROUTE_RATE_LIMIT } from "../../plugins/rate-limit.js";
 import {
   ingestIgnoredEventWebhook,
   ingestInstallationRepositoriesWebhook,
@@ -20,6 +23,10 @@ import {
   ingestPullRequestWebhook,
   type WebhookIngestionDeps,
 } from "../../services/webhook-ingestion.js";
+import {
+  createFailedSignatureLimiter,
+  type FailedSignatureLimiter,
+} from "./failed-signature-limiter.js";
 import {
   deliveryIdSchema,
   installationRepositoriesWebhookSchema,
@@ -32,8 +39,10 @@ import {
 export interface WebhookRoutesOptions {
   config: AppConfig;
   db?: PrismaClient | undefined;
+  redis?: Redis | undefined;
   queue?: PrAnalysisQueue | undefined;
   metrics?: MetricsRegistry | undefined;
+  failedSignatureLimiter?: FailedSignatureLimiter | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -105,6 +114,8 @@ export const githubWebhookRoutes: FastifyPluginAsyncZod<WebhookRoutesOptions> = 
   options,
 ) => {
   await Promise.resolve();
+  const failedSignatureLimiter =
+    options.failedSignatureLimiter ?? createFailedSignatureLimiter({ redis: options.redis });
 
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser(
@@ -118,6 +129,9 @@ export const githubWebhookRoutes: FastifyPluginAsyncZod<WebhookRoutesOptions> = 
   app.post(
     "/webhooks/github",
     {
+      config: {
+        rateLimit: WEBHOOK_ROUTE_RATE_LIMIT,
+      },
       bodyLimit: WEBHOOK_BODY_LIMIT_BYTES,
       schema: {
         response: {
@@ -164,7 +178,15 @@ export const githubWebhookRoutes: FastifyPluginAsyncZod<WebhookRoutesOptions> = 
           });
         }
 
-        // 3. Signature verification over raw bytes BEFORE JSON parsing
+        // 3. Failed-signature IP throttle & signature verification over raw bytes BEFORE JSON parsing
+        const blockStatus = await failedSignatureLimiter.isBlocked(request.ip);
+        if (blockStatus.blocked) {
+          recordOutcome("rate_limited");
+          throw new RateLimitedError("Too many invalid webhook signatures", {
+            retryAfterSeconds: blockStatus.retryAfterSeconds,
+          });
+        }
+
         const rawBody = z.instanceof(Buffer).parse(request.body);
         const signatureHeader = readSingleHeader(request.headers["x-hub-signature-256"]);
 
@@ -175,16 +197,24 @@ export const githubWebhookRoutes: FastifyPluginAsyncZod<WebhookRoutesOptions> = 
             secrets: getWebhookSecrets(options.config),
           })
         ) {
+          const failureStatus = await failedSignatureLimiter.recordFailure(request.ip);
           request.log.warn(
             {
               event: "webhook.signature_invalid",
               ip: request.ip,
               deliveryId: rawDeliveryId,
               githubEvent,
+              attemptCount: failureStatus.count,
             },
             "Rejected GitHub webhook due to invalid signature",
           );
           recordOutcome("invalid_signature");
+
+          if (failureStatus.blocked) {
+            throw new RateLimitedError("Too many invalid webhook signatures", {
+              retryAfterSeconds: failureStatus.retryAfterSeconds,
+            });
+          }
 
           throw new UnauthorizedError("Invalid webhook signature", {
             code: ERROR_CODES.INVALID_SIGNATURE,
