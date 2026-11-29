@@ -1,0 +1,195 @@
+name: Release
+
+# Triggers on version tags (e.g. v1.0.0, v0.5.1)
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # Create GitHub Release
+  packages: write # Push to GHCR
+  security-events: write # Upload Trivy SARIF
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false # Never cancel an in-flight release
+
+env:
+  REGISTRY: ghcr.io
+  API_IMAGE: ghcr.io/${{ github.repository_owner }}/pr-risk-analyzer-api
+  WORKER_IMAGE: ghcr.io/${{ github.repository_owner }}/pr-risk-analyzer-worker
+
+jobs:
+  # ── Build and push container images ─────────────────────────────────────────
+  build:
+    name: build-and-push
+    runs-on: ubuntu-latest
+    outputs:
+      api_digest: ${{ steps.meta-api.outputs.digest }}
+      worker_digest: ${{ steps.meta-worker.outputs.digest }}
+      version: ${{ steps.version.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Extract version tag
+        id: version
+        run: echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd0f8e3f763e21e1fbfb2e1a06574b # v3.10.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── API image ────────────────────────────────────────────────────────────
+      - name: Docker metadata (api)
+        id: meta-api
+        uses: docker/metadata-action@902fa8ec7d6ecbea8a62e57a2e2d2a04b8add7a4 # v5.7.0
+        with:
+          images: ${{ env.API_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,format=long
+
+      - name: Build and push api image
+        id: build-api
+        uses: docker/build-push-action@471d1dc4e07e5cdbe0d5fef7c03ac35e0636a92f # v6.15.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: ${{ steps.meta-api.outputs.tags }}
+          labels: ${{ steps.meta-api.outputs.labels }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+          provenance: true
+          sbom: true
+
+      # ── Worker image ─────────────────────────────────────────────────────────
+      - name: Docker metadata (worker)
+        id: meta-worker
+        uses: docker/metadata-action@902fa8ec7d6ecbea8a62e57a2e2d2a04b8add7a4 # v5.7.0
+        with:
+          images: ${{ env.WORKER_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,format=long
+
+      - name: Build and push worker image
+        id: build-worker
+        uses: docker/build-push-action@471d1dc4e07e5cdbe0d5fef7c03ac35e0636a92f # v6.15.0
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          push: true
+          tags: ${{ steps.meta-worker.outputs.tags }}
+          labels: ${{ steps.meta-worker.outputs.labels }}
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+          provenance: true
+          sbom: true
+
+  # ── Trivy vulnerability scan (gate: fail on high/critical with fix) ──────────
+  scan:
+    name: trivy-scan
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image:
+          - name: api
+            ref: ${{ needs.build.outputs.api_digest }}
+          - name: worker
+            ref: ${{ needs.build.outputs.worker_digest }}
+      fail-fast: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy (table, fail on HIGH/CRITICAL with fix)
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # v0.30.0
+        with:
+          image-ref: >-
+            ${{ matrix.image.name == 'api' && env.API_IMAGE || env.WORKER_IMAGE }}@${{ matrix.image.ref }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      - name: Upload Trivy SARIF to GitHub Security
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # v0.30.0
+        if: always()
+        with:
+          image-ref: >-
+            ${{ matrix.image.name == 'api' && env.API_IMAGE || env.WORKER_IMAGE }}@${{ matrix.image.ref }}
+          format: sarif
+          output: trivy-${{ matrix.image.name }}.sarif
+          ignore-unfixed: true
+
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@fca7ace96b7d713c7035871441bd52efbe39e27e # v3.28.19
+        if: always()
+        with:
+          sarif_file: trivy-${{ matrix.image.name }}.sarif
+          category: trivy-${{ matrix.image.name }}
+
+  # ── Create GitHub Release (draft) after scans pass ──────────────────────────
+  release:
+    name: create-release
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Create GitHub Release (draft)
+        uses: softprops/action-gh-release@da05d552573ad5ded3a09c5b1a4e3e88bda6e3fc # v2.2.2
+        with:
+          draft: true
+          generate_release_notes: true
+          name: ${{ needs.build.outputs.version }}
+          body: |
+            ## Container images
+
+            Images are published to GHCR and scanned with Trivy (no unfixed HIGH/CRITICAL).
+
+            ```
+            # API (includes dashboard SPA)
+            ghcr.io/${{ github.repository_owner }}/pr-risk-analyzer-api:${{ needs.build.outputs.version }}
+
+            # Worker
+            ghcr.io/${{ github.repository_owner }}/pr-risk-analyzer-worker:${{ needs.build.outputs.version }}
+            ```
+
+            ## Deployment
+
+            See [DEPLOYMENT.md](https://github.com/${{ github.repository }}/blob/main/docs/DEPLOYMENT.md) for full instructions.
+
+            ```bash
+            IMAGE_TAG=${{ needs.build.outputs.version }} \
+              docker compose -f infra/compose.prod.yml --env-file /path/to/prod.env up -d
+            ```
+
+            ## Pre-deploy checklist
+
+            - [ ] Review Trivy scan results in the Security tab
+            - [ ] Run `prisma migrate deploy` (handled by the `migrate` service)
+            - [ ] Smoke test: `/readyz` → healthy; open a test PR → comment appears
