@@ -251,3 +251,67 @@ export async function listOrphanedQueued(
     take: input.limit ?? 100,
   });
 }
+
+/**
+ * Returns the most recent persisted GitHub `comment_id` for a pull request, if any.
+ */
+export async function findLatestCommentIdForPullRequest(
+  db: DbClient,
+  pullRequestId: string,
+): Promise<bigint | null> {
+  const row = await db.analysisRun.findFirst({
+    where: {
+      pullRequestId,
+      commentId: { not: null },
+    },
+    orderBy: { finishedAt: "desc" },
+    select: { commentId: true },
+  });
+
+  return row?.commentId ?? null;
+}
+
+/**
+ * Persists the GitHub `comment_id` on an analysis run immediately after upsert.
+ */
+export async function setCommentId(
+  db: DbClient,
+  runId: string,
+  commentId: bigint,
+): Promise<AnalysisRun | null> {
+  const updated = await db.analysisRun.updateManyAndReturn({
+    where: { id: runId },
+    data: { commentId },
+  });
+
+  return updated[0] ?? null;
+}
+
+/**
+ * Checks whether a `budget_exceeded` notice comment was already posted for this
+ * repository during the current UTC day (`[dayStart, dayEnd)`).
+ */
+export async function hasBudgetNoticeBeenPostedToday(
+  db: DbClient,
+  repositoryId: bigint,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+
+  const existing = await db.analysisRun.findFirst({
+    where: {
+      repositoryId,
+      status: "skipped",
+      skipReason: "budget_exceeded",
+      commentId: { not: null },
+      finishedAt: {
+        gte: dayStart,
+        lt: dayEnd,
+      },
+    },
+    select: { id: true },
+  });
+
+  return existing !== null;
+}
