@@ -123,7 +123,7 @@ describe("API skeleton and webhook HTTP boundary", () => {
     const app = createTestApp();
     const res = await app.inject({
       method: "GET",
-      url: "/does-not-exist",
+      url: "/api/v1/does-not-exist",
       headers: { "x-request-id": "req-missing-404" },
     });
 

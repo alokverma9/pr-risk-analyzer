@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type PrismaClient, stats } from "@pra/db";
 import { createLogger, loadConfig } from "@pra/shared";
 import { type AppFastifyInstance, buildApp } from "../../app.js";
+import { createInMemorySessionStore, SESSION_COOKIE_NAME } from "../../auth/session-store.js";
 
 const PEM_KIND = "RSA PRIVATE KEY";
 const TEST_PEM = [
@@ -35,11 +36,13 @@ describe("/api/v1 stats routes", () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
-  it("refuses dev-only auth stub when NODE_ENV=production", async () => {
+  it("requires authentication in all environments when no session cookie is provided", async () => {
+    const sessionStore = createInMemorySessionStore();
     const app = buildApp({
-      config: makeTestConfig("production"),
+      config: makeTestConfig("development"),
       logger: createLogger({ level: "silent" }),
       db: {} as PrismaClient,
+      sessionStore,
     });
     apps.push(app);
 
@@ -122,15 +125,32 @@ describe("/api/v1 stats routes", () => {
       usage: [],
     });
 
+    const sessionStore = createInMemorySessionStore();
+    const sessionId = await sessionStore.create(
+      {
+        userId: "42",
+        login: "octocat",
+        avatarUrl: "https://avatars.githubusercontent.com/u/42",
+        repoIds: [BigInt(repoId)],
+      },
+      3600,
+    );
+    const cookieHeader = `${SESSION_COOKIE_NAME}=${sessionId}`;
+
     const app = buildApp({
       config: makeTestConfig("test"),
       logger: createLogger({ level: "silent" }),
       db: {} as PrismaClient,
+      sessionStore,
       now: () => new Date("2026-11-28T12:00:00.000Z"),
     });
     apps.push(app);
 
-    const reposRes = await app.inject({ method: "GET", url: "/api/v1/repositories" });
+    const reposRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/repositories",
+      headers: { cookie: cookieHeader },
+    });
     expect(reposRes.statusCode).toBe(200);
     expect(reposRes.json()).toMatchObject({
       items: [{ id: repoId, fullName: "acme/api" }],
@@ -139,6 +159,7 @@ describe("/api/v1 stats routes", () => {
     const summaryRes = await app.inject({
       method: "GET",
       url: `/api/v1/repositories/${repoId}/summary`,
+      headers: { cookie: cookieHeader },
     });
     expect(summaryRes.statusCode).toBe(200);
     expect(summaryRes.json()).toMatchObject({
@@ -149,6 +170,7 @@ describe("/api/v1 stats routes", () => {
     const tsRes = await app.inject({
       method: "GET",
       url: `/api/v1/repositories/${repoId}/timeseries?metric=usage&granularity=day`,
+      headers: { cookie: cookieHeader },
     });
     expect(tsRes.statusCode).toBe(200);
     expect(tsRes.json()).toEqual({
@@ -160,6 +182,7 @@ describe("/api/v1 stats routes", () => {
     const runsRes = await app.inject({
       method: "GET",
       url: `/api/v1/repositories/${repoId}/runs?limit=25`,
+      headers: { cookie: cookieHeader },
     });
     expect(runsRes.statusCode).toBe(200);
     expect(runsRes.json()).toMatchObject({
@@ -170,6 +193,7 @@ describe("/api/v1 stats routes", () => {
     const detailRes = await app.inject({
       method: "GET",
       url: `/api/v1/runs/${runId}`,
+      headers: { cookie: cookieHeader },
     });
     expect(detailRes.statusCode).toBe(200);
     expect(detailRes.json()).toMatchObject({
@@ -180,28 +204,44 @@ describe("/api/v1 stats routes", () => {
   });
 
   it("validates date ranges and cursors with 400", async () => {
+    const sessionStore = createInMemorySessionStore();
+    const sessionId = await sessionStore.create(
+      {
+        userId: "42",
+        login: "octocat",
+        avatarUrl: "https://avatars.githubusercontent.com/u/42",
+        repoIds: [123n],
+      },
+      3600,
+    );
+    const cookieHeader = `${SESSION_COOKIE_NAME}=${sessionId}`;
+
     const app = buildApp({
       config: makeTestConfig("test"),
       logger: createLogger({ level: "silent" }),
       db: {} as PrismaClient,
+      sessionStore,
     });
     apps.push(app);
 
     const badRangeRes = await app.inject({
       method: "GET",
       url: "/api/v1/repositories?from=2026-11-28&to=2026-11-01",
+      headers: { cookie: cookieHeader },
     });
     expect(badRangeRes.statusCode).toBe(400);
 
     const tooLongRangeRes = await app.inject({
       method: "GET",
       url: "/api/v1/repositories?from=2025-01-01&to=2026-11-01",
+      headers: { cookie: cookieHeader },
     });
     expect(tooLongRangeRes.statusCode).toBe(400);
 
     const badCursorRes = await app.inject({
       method: "GET",
       url: "/api/v1/repositories/123/runs?cursor=not-base64-json",
+      headers: { cookie: cookieHeader },
     });
     expect(badCursorRes.statusCode).toBe(400);
   });
