@@ -83,14 +83,14 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 
 ### Authentication, sessions, dashboard
 
-| ID   | Control                                                                                                   | Phase | Status |
-| ---- | --------------------------------------------------------------------------------------------------------- | ----- | ------ |
-| A-01 | OAuth `state` + PKCE; user token never stored                                                             | 11    | ⬜     |
-| A-02 | Cookie `__Host-session`, `HttpOnly; Secure; SameSite=Lax`; server-side session in Redis with absolute TTL | 11    | ⬜     |
-| A-03 | Authorization on every `/api/v1` route via shared hook; route-table test                                  | 11    | ⬜     |
-| A-04 | Foreign repo/run returns `404`, not `403`                                                                 | 11    | ⬜     |
-| A-05 | `/metrics` requires bearer token (constant-time compare)                                                  | 10    | ⬜     |
-| A-06 | CSRF: SameSite + Origin check on logout                                                                   | 11    | ⬜     |
+| ID   | Control                                                                                                   | Phase | Status                                                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------- |
+| A-01 | OAuth `state` + PKCE; user token never stored                                                             | 11    | ⬜                                                                                                                    |
+| A-02 | Cookie `__Host-session`, `HttpOnly; Secure; SameSite=Lax`; server-side session in Redis with absolute TTL | 11    | ⬜                                                                                                                    |
+| A-03 | Authorization on every `/api/v1` route via shared hook; route-table test                                  | 11    | ⬜                                                                                                                    |
+| A-04 | Foreign repo/run returns `404`, not `403`                                                                 | 11    | ⬜                                                                                                                    |
+| A-05 | `/metrics` requires bearer token (constant-time compare)                                                  | 10    | ✅ (`packages/shared/src/metrics.ts`, `apps/api/src/routes/metrics.test.ts`, `apps/worker/src/health-server.test.ts`) |
+| A-06 | CSRF: SameSite + Origin check on logout                                                                   | 11    | ⬜                                                                                                                    |
 
 ### HTTP hardening
 

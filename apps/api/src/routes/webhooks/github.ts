@@ -7,6 +7,7 @@ import {
   type AppConfig,
   AppError,
   ERROR_CODES,
+  type MetricsRegistry,
   UnauthorizedError,
   UpstreamError,
   ValidationError,
@@ -32,6 +33,7 @@ export interface WebhookRoutesOptions {
   config: AppConfig;
   db?: PrismaClient | undefined;
   queue?: PrAnalysisQueue | undefined;
+  metrics?: MetricsRegistry | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -125,112 +127,133 @@ export const githubWebhookRoutes: FastifyPluginAsyncZod<WebhookRoutesOptions> = 
       },
     },
     async (request, reply) => {
-      // 1. Content-Type enforcement (size limit is enforced by Fastify bodyLimit -> 413)
-      if (!isJsonContentType(request.headers["content-type"])) {
-        throw new AppError({
-          message: "Content-Type must be application/json",
-          code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
-          httpStatus: 415,
-          retryable: false,
-          title: "Unsupported media type",
-        });
-      }
+      const startMs = performance.now();
+      let metricEvent = "unknown";
+      const recordOutcome = (outcome: string): void => {
+        options.metrics?.webhookRequestsTotal.inc({ event: metricEvent, outcome });
+        options.metrics?.webhookAckDurationSeconds.observe((performance.now() - startMs) / 1000);
+      };
 
-      // 2. Required GitHub event & delivery headers
-      const githubEvent = readSingleHeader(request.headers["x-github-event"]);
-      if (githubEvent === undefined) {
-        throw new ValidationError("Missing X-GitHub-Event header", {
-          code: ERROR_CODES.MISSING_HEADER,
-          title: "Missing required header",
-        });
-      }
+      try {
+        // 1. Content-Type enforcement (size limit is enforced by Fastify bodyLimit -> 413)
+        if (!isJsonContentType(request.headers["content-type"])) {
+          throw new AppError({
+            message: "Content-Type must be application/json",
+            code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
+            httpStatus: 415,
+            retryable: false,
+            title: "Unsupported media type",
+          });
+        }
 
-      const rawDeliveryId = readSingleHeader(request.headers["x-github-delivery"]);
-      if (rawDeliveryId === undefined) {
-        throw new ValidationError("Missing X-GitHub-Delivery header", {
-          code: ERROR_CODES.MISSING_HEADER,
-          title: "Missing required header",
-        });
-      }
+        // 2. Required GitHub event & delivery headers
+        const githubEvent = readSingleHeader(request.headers["x-github-event"]);
+        if (githubEvent === undefined) {
+          throw new ValidationError("Missing X-GitHub-Event header", {
+            code: ERROR_CODES.MISSING_HEADER,
+            title: "Missing required header",
+          });
+        }
+        metricEvent = githubEvent;
 
-      // 3. Signature verification over raw bytes BEFORE JSON parsing
-      const rawBody = z.instanceof(Buffer).parse(request.body);
-      const signatureHeader = readSingleHeader(request.headers["x-hub-signature-256"]);
+        const rawDeliveryId = readSingleHeader(request.headers["x-github-delivery"]);
+        if (rawDeliveryId === undefined) {
+          throw new ValidationError("Missing X-GitHub-Delivery header", {
+            code: ERROR_CODES.MISSING_HEADER,
+            title: "Missing required header",
+          });
+        }
 
-      if (
-        !verifyWebhookSignature({
+        // 3. Signature verification over raw bytes BEFORE JSON parsing
+        const rawBody = z.instanceof(Buffer).parse(request.body);
+        const signatureHeader = readSingleHeader(request.headers["x-hub-signature-256"]);
+
+        if (
+          !verifyWebhookSignature({
+            rawBody,
+            header: signatureHeader,
+            secrets: getWebhookSecrets(options.config),
+          })
+        ) {
+          request.log.warn(
+            {
+              event: "webhook.signature_invalid",
+              ip: request.ip,
+              deliveryId: rawDeliveryId,
+              githubEvent,
+            },
+            "Rejected GitHub webhook due to invalid signature",
+          );
+          recordOutcome("invalid_signature");
+
+          throw new UnauthorizedError("Invalid webhook signature", {
+            code: ERROR_CODES.INVALID_SIGNATURE,
+            title: "Invalid webhook signature",
+          });
+        }
+
+        // 4. Validate delivery UUID and parse JSON payload
+        const deliveryParsed = deliveryIdSchema.safeParse(rawDeliveryId);
+        if (!deliveryParsed.success) {
+          throw new ValidationError("Invalid X-GitHub-Delivery header");
+        }
+        const deliveryId = deliveryParsed.data;
+
+        const { unknownBody, jsonBody } = parseJsonPayload(rawBody);
+
+        if (githubEvent === "ping") {
+          parseWithSchema(pingWebhookSchema, unknownBody);
+          recordOutcome("accepted");
+          return await reply.status(200).send({ status: "pong" as const });
+        }
+
+        if (options.db === undefined || options.queue === undefined) {
+          throw new UpstreamError("Persistence or queue dependency not configured");
+        }
+
+        const deps: WebhookIngestionDeps = {
+          db: options.db,
+          queue: options.queue,
+          logger: request.log,
+          now: options.now,
+        };
+        const ctx = {
+          deliveryId,
+          event: githubEvent,
           rawBody,
-          header: signatureHeader,
-          secrets: getWebhookSecrets(options.config),
-        })
-      ) {
-        request.log.warn(
-          {
-            event: "webhook.signature_invalid",
-            ip: request.ip,
-            deliveryId: rawDeliveryId,
-            githubEvent,
-          },
-          "Rejected GitHub webhook due to invalid signature",
-        );
+          rawJson: jsonBody,
+        };
 
-        throw new UnauthorizedError("Invalid webhook signature", {
-          code: ERROR_CODES.INVALID_SIGNATURE,
-          title: "Invalid webhook signature",
-        });
+        if (githubEvent === "pull_request") {
+          const payload = parseWithSchema(pullRequestWebhookSchema, unknownBody);
+          const result = await ingestPullRequestWebhook(deps, ctx, payload);
+          recordOutcome(result.status);
+          return await reply.status(202).send(result);
+        }
+
+        if (githubEvent === "installation") {
+          const payload = parseWithSchema(installationWebhookSchema, unknownBody);
+          const result = await ingestInstallationWebhook(deps, ctx, payload);
+          recordOutcome(result.status);
+          return await reply.status(202).send(result);
+        }
+
+        if (githubEvent === "installation_repositories") {
+          const payload = parseWithSchema(installationRepositoriesWebhookSchema, unknownBody);
+          const result = await ingestInstallationRepositoriesWebhook(deps, ctx, payload);
+          recordOutcome(result.status);
+          return await reply.status(202).send(result);
+        }
+
+        const ignored = await ingestIgnoredEventWebhook(deps, ctx);
+        recordOutcome(ignored.status);
+        return await reply.status(202).send(ignored);
+      } catch (error: unknown) {
+        if (!(error instanceof UnauthorizedError && error.code === ERROR_CODES.INVALID_SIGNATURE)) {
+          recordOutcome("error");
+        }
+        throw error;
       }
-
-      // 4. Validate delivery UUID and parse JSON payload
-      const deliveryParsed = deliveryIdSchema.safeParse(rawDeliveryId);
-      if (!deliveryParsed.success) {
-        throw new ValidationError("Invalid X-GitHub-Delivery header");
-      }
-      const deliveryId = deliveryParsed.data;
-
-      const { unknownBody, jsonBody } = parseJsonPayload(rawBody);
-
-      if (githubEvent === "ping") {
-        parseWithSchema(pingWebhookSchema, unknownBody);
-        return reply.status(200).send({ status: "pong" as const });
-      }
-
-      if (options.db === undefined || options.queue === undefined) {
-        throw new UpstreamError("Persistence or queue dependency not configured");
-      }
-
-      const deps: WebhookIngestionDeps = {
-        db: options.db,
-        queue: options.queue,
-        logger: request.log,
-        now: options.now,
-      };
-      const ctx = {
-        deliveryId,
-        event: githubEvent,
-        rawBody,
-        rawJson: jsonBody,
-      };
-
-      if (githubEvent === "pull_request") {
-        const payload = parseWithSchema(pullRequestWebhookSchema, unknownBody);
-        const result = await ingestPullRequestWebhook(deps, ctx, payload);
-        return reply.status(202).send(result);
-      }
-
-      if (githubEvent === "installation") {
-        const payload = parseWithSchema(installationWebhookSchema, unknownBody);
-        const result = await ingestInstallationWebhook(deps, ctx, payload);
-        return reply.status(202).send(result);
-      }
-
-      if (githubEvent === "installation_repositories") {
-        const payload = parseWithSchema(installationRepositoriesWebhookSchema, unknownBody);
-        const result = await ingestInstallationRepositoriesWebhook(deps, ctx, payload);
-        return reply.status(202).send(result);
-      }
-
-      const ignored = await ingestIgnoredEventWebhook(deps, ctx);
-      return reply.status(202).send(ignored);
     },
   );
 };

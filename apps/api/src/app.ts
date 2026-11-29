@@ -3,9 +3,16 @@ import fastify from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { PrismaClient } from "@pra/db";
 import type { PrAnalysisQueue } from "@pra/queue";
-import type { AppConfig, Logger } from "@pra/shared";
+import {
+  type AppConfig,
+  createMetricsRegistry,
+  type Logger,
+  type MetricsRegistry,
+} from "@pra/shared";
 import { type AppFastifyInstance, registerErrorHandlers } from "./plugins/error-handler.js";
 import { healthRoutes, type ReadinessChecks } from "./routes/health.js";
+import { metricsRoutes } from "./routes/metrics.js";
+import { v1StatsRoutes } from "./routes/v1/stats.js";
 import { githubWebhookRoutes } from "./routes/webhooks/github.js";
 
 export type { AppFastifyInstance, ReadinessChecks };
@@ -16,6 +23,7 @@ export interface BuildAppDeps {
   readinessChecks?: ReadinessChecks | undefined;
   db?: PrismaClient | undefined;
   queue?: PrAnalysisQueue | undefined;
+  metrics?: MetricsRegistry | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -23,6 +31,8 @@ export interface BuildAppDeps {
  * Builds and configures the Fastify API application without binding to a network port.
  */
 export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
+  const metrics = deps.metrics ?? createMetricsRegistry({ collectDefaultMetrics: false });
+
   const app = fastify({
     loggerInstance: deps.logger,
     requestIdHeader: "x-request-id",
@@ -35,10 +45,20 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
 
   registerErrorHandlers(app);
   void app.register(healthRoutes, { readinessChecks: deps.readinessChecks });
+  void app.register(metricsRoutes, {
+    metrics,
+    metricsToken: deps.config.METRICS_TOKEN,
+  });
+  void app.register(v1StatsRoutes, {
+    config: deps.config,
+    db: deps.db,
+    now: deps.now,
+  });
   void app.register(githubWebhookRoutes, {
     config: deps.config,
     db: deps.db,
     queue: deps.queue,
+    metrics,
     now: deps.now,
   });
 

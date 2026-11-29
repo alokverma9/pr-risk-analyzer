@@ -5,7 +5,13 @@ import {
   createProducerRedisConnection,
   pingRedis,
 } from "@pra/queue";
-import { createLogger, DEFAULT_SHUTDOWN_TIMEOUT_MS, loadConfig, type Logger } from "@pra/shared";
+import {
+  createLogger,
+  createMetricsRegistry,
+  DEFAULT_SHUTDOWN_TIMEOUT_MS,
+  loadConfig,
+  type Logger,
+} from "@pra/shared";
 import { buildApp } from "./app.js";
 
 function installShutdownHandlers(closeResources: () => Promise<void>, logger: Logger): void {
@@ -55,11 +61,14 @@ async function main(): Promise<void> {
   const redis = createProducerRedisConnection(config, logger);
   const queue = createPrAnalysisQueue(redis, { attempts: config.JOB_ATTEMPTS });
 
+  const metrics = createMetricsRegistry();
+
   const app = buildApp({
     config,
     logger,
     db: db.client,
     queue,
+    metrics,
     readinessChecks: {
       postgres: () => db.ping(),
       redis: () => pingRedis(redis),
