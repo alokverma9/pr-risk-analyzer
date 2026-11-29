@@ -194,3 +194,9 @@ export const runDetailResponseSchema = z.object({
     }),
   ),
 });
+
+export const meResponseSchema = z.object({
+  login: z.string(),
+  avatarUrl: z.string(),
+  repoCount: z.number().int().nonnegative(),
+});

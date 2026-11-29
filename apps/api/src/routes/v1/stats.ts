@@ -2,9 +2,15 @@ import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { fromApiId, type PrismaClient, stats } from "@pra/db";
 import { type AppConfig, NotFoundError, UpstreamError, ValidationError } from "@pra/shared";
-import { type DashboardSession, resolveDevStubSession } from "./dev-auth.js";
+import type { DashboardSession, SessionStore } from "../../auth/session-store.js";
+import {
+  assertRepoAccess,
+  createRequireSessionHook,
+  getAuthenticatedSession,
+} from "./auth-hook.js";
 import {
   dateRangeQuerySchema,
+  meResponseSchema,
   repoIdParamsSchema,
   repositoriesResponseSchema,
   repositorySummaryResponseSchema,
@@ -25,6 +31,7 @@ export interface V1StatsRoutesOptions {
   config: AppConfig;
   db?: PrismaClient | undefined;
   now?: (() => Date) | undefined;
+  sessionStore?: SessionStore | undefined;
   authenticate?: ((request: FastifyRequest) => Promise<DashboardSession>) | undefined;
 }
 
@@ -78,29 +85,14 @@ function parseRepositoryId(rawRepoId: string): bigint {
   }
 }
 
-function assertRepoAccess(session: DashboardSession, repositoryId: bigint): void {
-  if (session.accessibleRepoIds === undefined) {
-    return;
-  }
-  if (!session.accessibleRepoIds.includes(repositoryId)) {
-    throw new NotFoundError("Repository not found");
-  }
-}
-
 /**
- * Registers `/api/v1` dashboard stats routes.
- * Protected by the Phase 10 dev-only auth stub until Phase 11 wires OAuth sessions.
+ * Registers `/api/v1` dashboard routes, protected by the shared `requireSession` preHandler hook.
  */
 export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async (app, options) => {
   await Promise.resolve();
   const nowFn = options.now ?? (() => new Date());
 
-  const requireSession = async (request: FastifyRequest): Promise<DashboardSession> => {
-    if (options.authenticate !== undefined) {
-      return options.authenticate(request);
-    }
-    return resolveDevStubSession(options.config.NODE_ENV);
-  };
+  app.addHook("preHandler", createRequireSessionHook(options.sessionStore, options.authenticate));
 
   const requireDb = (): PrismaClient => {
     if (options.db === undefined) {
@@ -108,6 +100,25 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
     }
     return options.db;
   };
+
+  app.get(
+    "/api/v1/me",
+    {
+      schema: {
+        response: {
+          200: meResponseSchema,
+        },
+      },
+    },
+    (request) => {
+      const session = getAuthenticatedSession(request);
+      return {
+        login: session.login,
+        avatarUrl: session.avatarUrl,
+        repoCount: session.repoIds.length,
+      };
+    },
+  );
 
   app.get(
     "/api/v1/repositories",
@@ -120,12 +131,12 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
       },
     },
     async (request) => {
-      const session = await requireSession(request);
+      const session = getAuthenticatedSession(request);
       const db = requireDb();
       const { from, to } = resolveDateRange(request.query, nowFn());
 
       const items = await stats.listRepositories(db, {
-        accessibleRepoIds: session.accessibleRepoIds,
+        accessibleRepoIds: session.repoIds,
         from,
         to,
       });
@@ -146,7 +157,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
       },
     },
     async (request) => {
-      const session = await requireSession(request);
+      const session = getAuthenticatedSession(request);
       const db = requireDb();
       const repositoryId = parseRepositoryId(request.params.repoId);
       assertRepoAccess(session, repositoryId);
@@ -178,7 +189,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
       },
     },
     async (request) => {
-      const session = await requireSession(request);
+      const session = getAuthenticatedSession(request);
       const db = requireDb();
       const repositoryId = parseRepositoryId(request.params.repoId);
       assertRepoAccess(session, repositoryId);
@@ -223,7 +234,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
       },
     },
     async (request) => {
-      const session = await requireSession(request);
+      const session = getAuthenticatedSession(request);
       const db = requireDb();
       const repositoryId = parseRepositoryId(request.params.repoId);
       assertRepoAccess(session, repositoryId);
@@ -258,7 +269,7 @@ export const v1StatsRoutes: FastifyPluginAsyncZod<V1StatsRoutesOptions> = async 
       },
     },
     async (request) => {
-      const session = await requireSession(request);
+      const session = getAuthenticatedSession(request);
       const db = requireDb();
 
       const detail = await stats.getRunDetail(db, request.params.runId);

@@ -13,6 +13,7 @@ import {
   type Logger,
 } from "@pra/shared";
 import { buildApp } from "./app.js";
+import { createRedisSessionStore } from "./auth/session-store.js";
 
 function installShutdownHandlers(closeResources: () => Promise<void>, logger: Logger): void {
   let isShuttingDown = false;
@@ -62,6 +63,7 @@ async function main(): Promise<void> {
   const queue = createPrAnalysisQueue(redis, { attempts: config.JOB_ATTEMPTS });
 
   const metrics = createMetricsRegistry();
+  const sessionStore = createRedisSessionStore(redis);
 
   const app = buildApp({
     config,
@@ -69,6 +71,7 @@ async function main(): Promise<void> {
     db: db.client,
     queue,
     metrics,
+    sessionStore,
     readinessChecks: {
       postgres: () => db.ping(),
       redis: () => pingRedis(redis),

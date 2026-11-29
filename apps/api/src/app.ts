@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import fastify from "fastify";
+import fastifyCookie from "@fastify/cookie";
+import fastify, { type FastifyRequest } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { PrismaClient } from "@pra/db";
 import type { PrAnalysisQueue } from "@pra/queue";
@@ -9,7 +10,11 @@ import {
   type Logger,
   type MetricsRegistry,
 } from "@pra/shared";
+import { createGitHubOAuthClient, type GitHubOAuthClient } from "./auth/github-oauth.js";
+import { authRoutes, deriveCookieSecret } from "./auth/routes.js";
+import type { DashboardSession, SessionStore } from "./auth/session-store.js";
 import { type AppFastifyInstance, registerErrorHandlers } from "./plugins/error-handler.js";
+import { hasSpaBuild, spaStaticPlugin } from "./plugins/spa-static.js";
 import { healthRoutes, type ReadinessChecks } from "./routes/health.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { v1StatsRoutes } from "./routes/v1/stats.js";
@@ -24,6 +29,10 @@ export interface BuildAppDeps {
   db?: PrismaClient | undefined;
   queue?: PrAnalysisQueue | undefined;
   metrics?: MetricsRegistry | undefined;
+  sessionStore?: SessionStore | undefined;
+  oauthClient?: GitHubOAuthClient | undefined;
+  authenticate?: ((request: FastifyRequest) => Promise<DashboardSession>) | undefined;
+  dashboardDistDir?: string | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -43,16 +52,36 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  registerErrorHandlers(app);
+  void app.register(fastifyCookie, {
+    secret: deriveCookieSecret(deps.config.GITHUB_CLIENT_SECRET),
+  });
+
+  registerErrorHandlers(app, {
+    skipNotFoundHandler: hasSpaBuild(deps.dashboardDistDir),
+  });
+  void app.register(spaStaticPlugin, { dashboardDistDir: deps.dashboardDistDir });
   void app.register(healthRoutes, { readinessChecks: deps.readinessChecks });
   void app.register(metricsRoutes, {
     metrics,
     metricsToken: deps.config.METRICS_TOKEN,
   });
+  void app.register(authRoutes, {
+    config: deps.config,
+    oauthClient:
+      deps.oauthClient ??
+      createGitHubOAuthClient({
+        clientId: deps.config.GITHUB_CLIENT_ID,
+        clientSecret: deps.config.GITHUB_CLIENT_SECRET,
+        publicBaseUrl: deps.config.PUBLIC_BASE_URL,
+      }),
+    sessionStore: deps.sessionStore,
+  });
   void app.register(v1StatsRoutes, {
     config: deps.config,
     db: deps.db,
     now: deps.now,
+    sessionStore: deps.sessionStore,
+    authenticate: deps.authenticate,
   });
   void app.register(githubWebhookRoutes, {
     config: deps.config,
