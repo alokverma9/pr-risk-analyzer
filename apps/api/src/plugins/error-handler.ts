@@ -78,17 +78,22 @@ function mapClientStatusToError(statusCode: number): { code: string; title: stri
  * Registers RFC 9457 application/problem+json error and 404 handlers on the Fastify instance.
  * Unexpected 5xx errors are logged with requestId and never expose internal messages or stack traces.
  */
-export function registerErrorHandlers(app: AppFastifyInstance): void {
-  app.setNotFoundHandler((request, reply) => {
-    const problem = buildProblemDetails({
-      code: ERROR_CODES.NOT_FOUND,
-      title: "Route not found",
-      status: 404,
-      requestId: request.id,
-    });
+export function registerErrorHandlers(
+  app: AppFastifyInstance,
+  options?: { skipNotFoundHandler?: boolean },
+): void {
+  if (!options?.skipNotFoundHandler) {
+    app.setNotFoundHandler((request, reply) => {
+      const problem = buildProblemDetails({
+        code: ERROR_CODES.NOT_FOUND,
+        title: "Route not found",
+        status: 404,
+        requestId: request.id,
+      });
 
-    return reply.status(404).type(PROBLEM_JSON_CONTENT_TYPE).send(problem);
-  });
+      return reply.status(404).type(PROBLEM_JSON_CONTENT_TYPE).send(problem);
+    });
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (isAppError(error)) {
