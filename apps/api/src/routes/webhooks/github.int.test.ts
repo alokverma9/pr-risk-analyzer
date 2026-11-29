@@ -34,7 +34,12 @@ const TEST_PEM = [
   `-----END ${PEM_KIND}-----`,
 ].join("\n");
 
-function makeConfig(databaseUrl: string, redisUrl: string, previousSecret?: string) {
+function makeConfig(
+  databaseUrl: string,
+  redisUrl: string,
+  previousSecret?: string,
+  currentSecret: string = TEST_SECRET,
+) {
   return loadConfig({
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
@@ -43,7 +48,7 @@ function makeConfig(databaseUrl: string, redisUrl: string, previousSecret?: stri
     REDIS_URL: redisUrl,
     GITHUB_APP_ID: "123456",
     GITHUB_APP_PRIVATE_KEY: Buffer.from(TEST_PEM, "utf8").toString("base64"),
-    GITHUB_WEBHOOK_SECRET: TEST_SECRET,
+    GITHUB_WEBHOOK_SECRET: currentSecret,
     ...(previousSecret !== undefined ? { GITHUB_WEBHOOK_SECRET_PREVIOUS: previousSecret } : {}),
     GITHUB_CLIENT_ID: "Iv1.testclientid",
     GITHUB_CLIENT_SECRET: "test-client-secret",
@@ -110,6 +115,7 @@ describe("POST /webhooks/github integration (Postgres + Redis)", () => {
   });
 
   function createApp(options?: {
+    secret?: string;
     previousSecret?: string;
     queueOverride?: PrAnalysisQueue;
     redisCheckOverride?: () => Promise<void>;
@@ -117,7 +123,7 @@ describe("POST /webhooks/github integration (Postgres + Redis)", () => {
     logLevel?: "warn" | "info" | "silent";
   }): AppFastifyInstance {
     const app = buildApp({
-      config: makeConfig(pgUri, redisUri, options?.previousSecret),
+      config: makeConfig(pgUri, redisUri, options?.previousSecret, options?.secret),
       logger: createLogger({
         level: options?.logLevel ?? "silent",
         ...(options?.logDestination !== undefined ? { destination: options.logDestination } : {}),
@@ -256,6 +262,49 @@ describe("POST /webhooks/github integration (Postgres + Redis)", () => {
     const rotatedBody = rotatedRes.json<{ status: string; runId?: string }>();
     expect(rotatedBody.status).toBe("accepted");
     expect(rotatedBody.runId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("supports full webhook secret rotation lifecycle (old -> dual current/previous -> new only)", async () => {
+    const oldSecret = "webhook-secret-v1";
+    const newSecret = "webhook-secret-v2";
+    const raw = loadWebhookFixtureRaw("pull_request.opened.json");
+
+    // Step 1: Only oldSecret configured.
+    const appV1 = createApp({ secret: oldSecret });
+    expect(
+      (await postWebhook(appV1, { event: "pull_request", rawBody: raw, secret: oldSecret }))
+        .statusCode,
+    ).toBe(202);
+    expect(
+      (await postWebhook(appV1, { event: "pull_request", rawBody: raw, secret: newSecret }))
+        .statusCode,
+    ).toBe(401);
+
+    // Step 2: Rotate to newSecret with oldSecret as previous.
+    const appDual = createApp({ secret: newSecret, previousSecret: oldSecret });
+    expect(
+      (await postWebhook(appDual, { event: "pull_request", rawBody: raw, secret: oldSecret }))
+        .statusCode,
+    ).toBe(202);
+    expect(
+      (await postWebhook(appDual, { event: "pull_request", rawBody: raw, secret: newSecret }))
+        .statusCode,
+    ).toBe(202);
+    expect(
+      (await postWebhook(appDual, { event: "pull_request", rawBody: raw, secret: "unknown" }))
+        .statusCode,
+    ).toBe(401);
+
+    // Step 3: Retire oldSecret; only newSecret accepted.
+    const appV2 = createApp({ secret: newSecret });
+    expect(
+      (await postWebhook(appV2, { event: "pull_request", rawBody: raw, secret: newSecret }))
+        .statusCode,
+    ).toBe(202);
+    expect(
+      (await postWebhook(appV2, { event: "pull_request", rawBody: raw, secret: oldSecret }))
+        .statusCode,
+    ).toBe(401);
   });
 
   it("enforces body limit (413), content-type (415), UUID delivery id, and payload schema (400)", async () => {

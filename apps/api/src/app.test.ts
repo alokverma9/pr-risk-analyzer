@@ -456,4 +456,77 @@ describe("API skeleton and webhook HTTP boundary", () => {
     expect(res.statusCode).toBe(503);
     expect(res.json()).toMatchObject({ code: ERROR_CODES.SERVICE_UNAVAILABLE });
   });
+
+  it("never leaks seeded canary secrets in API logs across normal, auth, and error paths", async () => {
+    const webhookCanary = "CANARY_WEBHOOK_SECRET_9911";
+    const clientCanary = "CANARY_CLIENT_SECRET_9922";
+    const metricsCanary = "CANARY_METRICS_TOKEN_9933";
+    const anthropicCanary = "CANARY_ANTHROPIC_KEY_9944";
+    const sessionCanary = "CANARY_SESSION_COOKIE_9955";
+    const bearerCanary = "CANARY_BEARER_HEADER_9966";
+    const canaries = [
+      webhookCanary,
+      clientCanary,
+      metricsCanary,
+      anthropicCanary,
+      sessionCanary,
+      bearerCanary,
+    ];
+    const logChunks: string[] = [];
+    const destination = new Writable({
+      write(chunk: Buffer | string, _encoding, callback) {
+        logChunks.push(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+        callback();
+      },
+    });
+
+    const config = loadConfig({
+      NODE_ENV: "test",
+      LOG_LEVEL: "info",
+      PUBLIC_BASE_URL: "http://localhost:3000",
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/pr_risk_analyzer",
+      REDIS_URL: "redis://127.0.0.1:6379",
+      GITHUB_APP_ID: "123456",
+      GITHUB_APP_PRIVATE_KEY: Buffer.from(TEST_PEM, "utf8").toString("base64"),
+      GITHUB_WEBHOOK_SECRET: webhookCanary,
+      GITHUB_CLIENT_ID: "Iv1.testclientid",
+      GITHUB_CLIENT_SECRET: clientCanary,
+      METRICS_TOKEN: metricsCanary,
+      ANTHROPIC_API_KEY: anthropicCanary,
+    });
+
+    const app = buildApp({
+      config,
+      logger: createLogger({ level: "info", destination }),
+    });
+    apps.push(app);
+
+    await app.inject({
+      method: "GET",
+      url: "/metrics",
+      headers: { authorization: `Bearer ${bearerCanary}` },
+    });
+    await app.inject({
+      method: "GET",
+      url: "/api/v1/me",
+      headers: { cookie: `__Host-session=${sessionCanary}` },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "ping",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": `sha256=${"0".repeat(64)}`,
+      },
+      payload: loadWebhookFixtureRaw("ping.json"),
+    });
+
+    const serializedLogs = logChunks.join("");
+    expect(serializedLogs.length).toBeGreaterThan(0);
+    for (const canary of canaries) {
+      expect(serializedLogs).not.toContain(canary);
+    }
+  });
 });
