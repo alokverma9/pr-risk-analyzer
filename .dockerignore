@@ -1,0 +1,46 @@
+# Git
+.git
+.gitattributes
+.gitignore
+.github
+
+# Node
+node_modules
+**/node_modules
+
+# Build output (each app's Dockerfile compiles fresh)
+dist
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Dev tooling
+.husky
+.editorconfig
+.eslintcache
+*.log
+coverage
+**/coverage
+
+# Env files (secrets must NEVER be baked into images)
+.env
+.env.*
+!.env.example
+
+# Local-only docs
+TASKS.md
+GIT_WORKFLOW.md
+CLAUDE.local.md
+
+# Scratch / test artifacts
+scratch/
+agentreadyQA/
+fixtures/eval/
+scripts/load-test.ts
+scripts/chaos-test.sh
+
+# Dashboard dev server (not needed in API image - built separately in its own stage)
+apps/dashboard/node_modules
+
+# TypeScript source maps with potential secrets
+**/*.js.map

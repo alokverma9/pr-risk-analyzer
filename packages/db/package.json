@@ -22,12 +22,12 @@
     "@pra/shared": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "prisma": "7.10.1"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.2",
     "@types/pg": "8.23.1",
-    "prisma": "7.10.1",
     "testcontainers": "12.2.2"
   }
 }

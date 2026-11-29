@@ -17,3 +17,5 @@ minimumReleaseAgeExclude:
   - tar@8.0.2
   - lucide-react@1.84.0
   - recharts@3.11.3
+overrides:
+  effect: "^3.22.1"
