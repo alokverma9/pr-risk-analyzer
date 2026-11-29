@@ -79,7 +79,7 @@ Legend: ⬜ not started · 🟦 in progress · ✅ verified · ➖ n/a
 | M-04 | Rendered Markdown sanitized: neutralize `@mentions` and `#refs`, strip HTML, no images/remote links except allowlisted dashboard URL, length cap | 9     | ✅ (`apps/worker/src/pipeline/comment-sanitizer.ts`, `apps/worker/src/pipeline/comment-sanitizer.test.ts`, `apps/worker/src/pipeline/comment-renderer.ts`) |
 | M-05 | Injection test corpus in CI (`fixtures/eval/injection/*`) with expected behavior                                                                 | 12    | ✅ (`fixtures/eval/injection/*`, `packages/llm/src/evidence.test.ts`, `apps/worker/src/pipeline/comment-sanitizer.test.ts`)                                |
 | M-06 | Secret redaction (patterns for private keys, tokens, `.env`-like lines) before sending diffs to the LLM; redactions counted                      | 8     | ✅ (`packages/llm/src/redactor.ts`, `packages/llm/src/redactor.test.ts`, `packages/llm/src/evidence.ts`)                                                   |
-| M-07 | Data-handling statement in README (what is sent, to whom, retention)                                                                             | 14    | ⬜                                                                                                                                                         |
+| M-07 | Data-handling statement in README (what is sent, to whom, retention)                                                                             | 14    | ✅ (`README.md#data-handling`, `docs/CONTENT.md#4-data-handling-statement-for-readme-and-login-page-link`)                                                  |
 
 ### Authentication, sessions, dashboard
 

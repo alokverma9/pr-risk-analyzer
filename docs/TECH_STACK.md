@@ -46,17 +46,17 @@
 
 ## 4. Dashboard (`apps/dashboard`)
 
-| Purpose               | Library                                                             | Target                                                       |
-| --------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| UI                    | `react` + `react-dom`                                               | 19.x                                                         |
-| Build                 | `vite` + `@vitejs/plugin-react`                                     | latest                                                       |
-| Styling               | `tailwindcss`                                                       | latest stable, tokens from [DESIGN_SYSTEM](DESIGN_SYSTEM.md) |
-| Routing               | `react-router`                                                      | latest                                                       |
-| Data fetching         | `@tanstack/react-query`                                             | 5.x                                                          |
-| Charts                | `recharts`                                                          | latest                                                       |
-| Accessible primitives | `@radix-ui/*` (only the ones used)                                  | latest                                                       |
-| Fonts                 | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | self-hosted, no CDN                                          |
-| Icons                 | `lucide-react`                                                      | latest                                                       |
+| Purpose               | Library                                                             | Pinned / Target                                                                                                          |
+| --------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| UI                    | `react` + `react-dom`                                               | `19.3.1` (`@types/react@19.3.3`, `@types/react-dom@19.3.0`)                                                              |
+| Build                 | `vite` + `@vitejs/plugin-react`                                     | `vite@8.4.0`, `@vitejs/plugin-react@6.3.0`                                                                               |
+| Styling               | `tailwindcss` + `@tailwindcss/vite`                                 | `4.3.5` (tokens from [DESIGN_SYSTEM](DESIGN_SYSTEM.md))                                                                  |
+| Routing               | `react-router`                                                      | `8.5.3`                                                                                                                  |
+| Data fetching         | `@tanstack/react-query`                                             | `5.108.4`                                                                                                                |
+| Charts                | `recharts`                                                          | `3.11.3`                                                                                                                 |
+| Accessible primitives | `@radix-ui/*` (only the ones used)                                  | — (custom accessible primitives used)                                                                                    |
+| Fonts                 | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | `5.3.0` (self-hosted, no CDN)                                                                                            |
+| Icons                 | `lucide-react`                                                      | `1.84.0`                                                                                                                 |
 
 ## 5. Data and infrastructure
 
@@ -80,7 +80,7 @@
 | Tests                | Vitest + `@vitest/coverage-v8`                                                   | `vitest@5.1.2`, `@vitest/coverage-v8@5.1.2`                                                                                                                                    |
 | Integration infra    | `testcontainers` (`@testcontainers/postgresql`, `@testcontainers/redis`)         | `testcontainers@12.2.2`, `@testcontainers/postgresql@12.2.2`, `@testcontainers/redis@12.2.2`                                                                                   |
 | HTTP mocking         | `msw` (Node)                                                                     | `3.0.8`                                                                                                                                                                        |
-| Component tests      | `@testing-library/react`, `vitest-axe`                                           |                                                                                                                                                                                |
+| Component tests      | `@testing-library/react`, `vitest-axe`                                           | `@testing-library/react@16.3.3`, `@testing-library/jest-dom@8.0.0`, `@testing-library/user-event@14.6.13`, `vitest-axe@0.1.0`, `axe-core@4.14.1`, `jsdom@31.0.1` |
 | E2E smoke (optional) | Playwright                                                                       |                                                                                                                                                                                |
 | Load                 | `autocannon`                                                                     | `9.0.0` (`@types/autocannon@7.12.7`)                                                                                                                                           |
 | Git hygiene          | `husky`, `lint-staged`, `@commitlint/cli` + `@commitlint/config-conventional`    | `husky@9.1.7`, `lint-staged@17.6.2`, `@commitlint/cli@21.2.4`, `@commitlint/config-conventional@21.2.4`                                                                        |

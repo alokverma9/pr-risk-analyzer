@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a defect or unexpected behavior in PR Risk Analyzer
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please ensure you do **not** paste secrets, private keys, tokens, or proprietary source code.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Steps or minimal inputs to reproduce the behavior.
+      placeholder: |
+        1. Configure ...
+        2. Send webhook / open PR ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - apps/api
+        - apps/worker
+        - apps/dashboard
+        - packages/analyzer
+        - packages/github
+        - packages/llm
+        - packages/db
+        - packages/queue
+        - infra / Docker
+        - docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit SHA
+      placeholder: "v1.0.0"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste redacted structured logs if applicable.
+      render: text

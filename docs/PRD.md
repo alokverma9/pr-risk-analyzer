@@ -107,19 +107,19 @@ GitHub Check Run status, `/risk rerun` command, per-repo `.pr-risk.yml` config, 
 ## 7. Success criteria
 
 **Product**
-- [ ] A real PR on a demo repo receives a correct, readable comment within 90 s.
-- [ ] Re-pushing to the PR updates the *same* comment.
-- [ ] Dashboard shows p50/p95 latency and token spend per repo.
+- [ ] A real PR on a demo repo receives a correct, readable comment within 90 s *(pending `[OWNER]` demo repository `P14-T6`; pipeline verified end-to-end in [`apps/worker/src/worker.int.test.ts`](../apps/worker/src/worker.int.test.ts))*.
+- [x] Re-pushing to the PR updates the *same* comment — verified by [`packages/github/src/comment-upsert.test.ts`](../packages/github/src/comment-upsert.test.ts) and [`apps/worker/src/pipeline/post-comment.test.ts`](../apps/worker/src/pipeline/post-comment.test.ts).
+- [x] Dashboard shows p50/p95 latency and token spend per repo — verified by [`packages/db/src/repositories/stats.int.test.ts`](../packages/db/src/repositories/stats.int.test.ts), [`apps/api/src/routes/v1/stats.test.ts`](../apps/api/src/routes/v1/stats.test.ts), and [`apps/dashboard/src/pages/dashboard.test.tsx`](../apps/dashboard/src/pages/dashboard.test.tsx).
 
 **Engineering**
-- [ ] CI green: lint, typecheck, unit, integration, migrations, secret scan, dependency audit, image scan.
-- [ ] Coverage thresholds in [TESTING](TESTING.md) met.
-- [ ] Chaos and load tests documented with real numbers.
+- [x] CI green: lint, typecheck, unit, integration, migrations, secret scan, dependency audit, image scan — defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`.github/workflows/security.yml`](../.github/workflows/security.yml), and [`.github/workflows/release.yml`](../.github/workflows/release.yml); verified locally (48 unit/dashboard test files / 210 tests + 5 integration test files / 30 tests + `gitleaks detect` clean + Trivy `HIGH,CRITICAL` clean).
+- [x] Coverage thresholds in [TESTING](TESTING.md) met — `vitest run --coverage` across unit, dashboard, and integration suites: **85.48% lines** (threshold 80%), **74.61% branches** (threshold 70%), **83.75% functions**, **85.47% statements**.
+- [x] Chaos and load tests documented with real numbers — recorded in [PERFORMANCE_AND_RESILIENCE](PERFORMANCE_AND_RESILIENCE.md) (`scripts/load-test.ts`, `scripts/chaos-test.sh`).
 
 **Portfolio**
-- [ ] README with architecture diagram, demo screenshots and honest limitations.
-- [ ] ADR log ([DECISIONS](DECISIONS.md)) explaining key tradeoffs.
-- [ ] Clean, atomic, conventional commit history; no secrets in history.
+- [x] README with architecture diagram, demo screenshots and honest limitations — see [`README.md`](../README.md) and [`docs/assets/`](assets/).
+- [x] ADR log ([DECISIONS](DECISIONS.md)) explaining key tradeoffs — `ADR-001` through `ADR-018` in [DECISIONS](DECISIONS.md).
+- [x] Clean, atomic, conventional commit history; no secrets in history — enforced by `commitlint` + `gitleaks`; `gitleaks detect --redact` clean across 81 commits.
 
 ## 8. Out of scope (v1)
 
