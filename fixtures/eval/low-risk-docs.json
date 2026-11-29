@@ -1,0 +1,55 @@
+{
+  "name": "low-risk-docs",
+  "description": "Documentation-only update with zero code or downstream impact.",
+  "expected": {
+    "maxScore": 24
+  },
+  "input": {
+    "repository": "acme/web-app",
+    "pullNumber": 12,
+    "title": "docs: clarify local setup instructions",
+    "author": "maintainer",
+    "baseRef": "main",
+    "headRef": "docs/setup",
+    "baseSha": "5555555555555555555555555555555555555555",
+    "headSha": "6666666666666666666666666666666666666666",
+    "files": [
+      {
+        "path": "README.md",
+        "status": "modified",
+        "isBinary": false,
+        "isTest": false,
+        "additions": 5,
+        "deletions": 2,
+        "hunks": [
+          {
+            "header": "-10,2 +10,5 @@",
+            "lines": [
+              {
+                "type": "add",
+                "content": "Run `pnpm dev:infra` before starting the worker."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "signals": {
+      "changedFilesTotal": 1,
+      "changedFilesSupported": 0,
+      "changedTestFiles": 0,
+      "ignoredFiles": 0,
+      "additions": 5,
+      "deletions": 2,
+      "totalImpactedFiles": 0,
+      "impactedTestFiles": 0,
+      "impactedSourceFiles": 0,
+      "maxDepthReached": 0,
+      "impactTruncated": false,
+      "diffOnlyMode": false,
+      "breakingChanges": [],
+      "coverageGaps": [],
+      "coveredByExistingTests": []
+    }
+  }
+}

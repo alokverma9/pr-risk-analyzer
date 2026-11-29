@@ -124,3 +124,10 @@ Template:
 - **Decision:** (1) Return `401 invalid_signature` when `X-Hub-Signature-256` is absent, malformed, or mismatched (matching US-01 and `TESTING.md` §4), while missing `X-GitHub-Event` or `X-GitHub-Delivery` returns `400 missing_header`; (2) reject uppercase hex in `X-Hub-Signature-256` by comparing UTF-8 bytes of `sha256=${hmac.digest("hex")}` with `crypto.timingSafeEqual`; (3) return `202 {"status":"accepted"}` (without `runId`) for processed `installation` and `installation_repositories` events.
 - **Alternatives:** Returning `400 missing_header` for absent signature headers (rejected because US-01 explicitly requires `401`); case-normalizing hex before comparison (rejected to match GitHub's official Node verification algorithm and enforce lowercase hex strictly); returning `{"status":"ok"}` (rejected to keep `202` acceptance consistent with `pull_request`).
 - **Consequences:** Updated `docs/API_SPEC.md` §2 to match; `webhookResponseSchema` uses `runId: z.uuid().optional()` on `{ status: "accepted" }`.
+
+## ADR-018: Selectable OpenCode Zen provider via OpenAI-compatible Chat Completions
+- **Status:** Accepted · **Date:** 2026-11-28
+- **Context:** The owner wants to use an `OPENCODE_API_KEY` in addition to (or instead of) `ANTHROPIC_API_KEY` for risk scoring, including non-Claude models hosted on OpenCode Zen.
+- **Decision:** Add `LLM_PROVIDER` (`"anthropic"` default or `"opencode"`), `OPENCODE_API_KEY`, and `OPENCODE_BASE_URL` (default `https://opencode.ai/zen/v1`). Require only the key for the active `LLM_PROVIDER`. Implement `OpenCodeRiskScorer` behind `RiskScorer` using Node 24's built-in `fetch` against `/chat/completions` with forced tool calling, `zod` validation, one repair retry, and per-attempt usage accounting.
+- **Alternatives:** Adding the `openai` npm package (rejected per `docs/TECH_STACK.md` §7 to avoid extra dependencies when `fetch` suffices); routing only through Anthropic-compatible endpoints (rejected because it restricts model selection).
+- **Consequences:** Zero new dependencies; `createRiskScorer()` selects the active adapter at worker/eval startup.

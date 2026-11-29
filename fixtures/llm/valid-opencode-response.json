@@ -1,0 +1,29 @@
+{
+  "id": "chatcmpl-opencode-valid-1",
+  "object": "chat.completion",
+  "model": "gpt-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_opencode_1",
+            "type": "function",
+            "function": {
+              "name": "submit_risk_assessment",
+              "arguments": "{\"score\":62,\"confidence\":0.86,\"summary\":\"Removes an exported auth helper without updating downstream callers or adding tests.\",\"categories\":{\"architectural\":{\"score\":55,\"reasons\":[\"Modifies core auth module imported by 4 downstream files\"]},\"breaking_change\":{\"score\":70,\"reasons\":[\"Removes exported verifySession function\"]},\"test_coverage\":{\"score\":65,\"reasons\":[\"No test files changed or covering src/auth.ts\"]},\"security_sensitive\":{\"score\":60,\"reasons\":[\"Changes session verification logic\"]}},\"reasons\":[{\"category\":\"breaking_change\",\"severity\":\"high\",\"file\":\"src/auth.ts\",\"explanation\":\"Removed exported verifySession symbol referenced by downstream modules.\"}],\"recommendations\":[\"Restore verifySession or update all downstream callers in the same PR.\"]}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1150,
+    "completion_tokens": 190
+  }
+}

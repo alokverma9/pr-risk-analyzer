@@ -1,0 +1,60 @@
+{
+  "id": "msg_01ValidFixture",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-5",
+  "content": [
+    {
+      "type": "tool_use",
+      "id": "toolu_01Valid",
+      "name": "submit_risk_assessment",
+      "input": {
+        "score": 62,
+        "confidence": 0.86,
+        "summary": "Removes an exported auth helper without updating downstream callers or adding tests.",
+        "categories": {
+          "architectural": {
+            "score": 55,
+            "reasons": ["Modifies core auth module imported by 4 downstream files"]
+          },
+          "breaking_change": {
+            "score": 70,
+            "reasons": ["Removes exported verifySession function"]
+          },
+          "test_coverage": {
+            "score": 65,
+            "reasons": ["No test files changed or covering src/auth.ts"]
+          },
+          "security_sensitive": {
+            "score": 60,
+            "reasons": ["Changes session verification logic"]
+          }
+        },
+        "reasons": [
+          {
+            "category": "breaking_change",
+            "severity": "high",
+            "file": "src/auth.ts",
+            "explanation": "Removed exported verifySession symbol referenced by downstream modules."
+          },
+          {
+            "category": "test_coverage",
+            "severity": "medium",
+            "file": "src/auth.ts",
+            "explanation": "No covering tests were added or updated for this auth change."
+          }
+        ],
+        "recommendations": [
+          "Restore verifySession or update all downstream callers in the same PR.",
+          "Add unit tests covering valid and expired session tokens."
+        ]
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 1240,
+    "output_tokens": 215
+  }
+}

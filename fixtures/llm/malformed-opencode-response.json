@@ -1,0 +1,29 @@
+{
+  "id": "chatcmpl-opencode-malformed-1",
+  "object": "chat.completion",
+  "model": "gpt-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_opencode_bad_1",
+            "type": "function",
+            "function": {
+              "name": "submit_risk_assessment",
+              "arguments": "{\"score\":180,\"confidence\":2.0,\"summary\":\"\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 900,
+    "completion_tokens": 45
+  }
+}
