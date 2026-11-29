@@ -47,6 +47,9 @@ export type {
 export * as repositories from "./repositories/repositories.js";
 export type { UpsertRepositoryInput } from "./repositories/repositories.js";
 
+export * as riskAssessments from "./repositories/risk-assessments.js";
+export type { UpsertRiskAssessmentInput } from "./repositories/risk-assessments.js";
+
 export * as pullRequests from "./repositories/pull-requests.js";
 export type { UpsertPullRequestInput } from "./repositories/pull-requests.js";
 
