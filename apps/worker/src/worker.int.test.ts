@@ -92,6 +92,7 @@ function makeMockGithubClient(
 
 function makeMockRiskScorer(): RiskScorer {
   return {
+    provider: "anthropic",
     score: vi.fn().mockResolvedValue({
       assessment: {
         schemaVersion: 1,

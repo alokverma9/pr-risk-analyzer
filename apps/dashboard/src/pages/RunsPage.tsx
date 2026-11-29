@@ -32,9 +32,9 @@ export function RunsPage(): ReactNode {
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.getRepositoryRuns(repoId, {
-        status: statusFilter || undefined,
-        level: levelFilter || undefined,
-        cursor: pageParam,
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(levelFilter ? { level: levelFilter } : {}),
+        ...(pageParam !== undefined ? { cursor: pageParam } : {}),
         limit: 25,
       }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

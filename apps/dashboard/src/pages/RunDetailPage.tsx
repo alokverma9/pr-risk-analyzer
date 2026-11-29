@@ -243,7 +243,7 @@ export function RunDetailPage(): ReactNode {
 
       <Card
         title={COPY.runDetail.sections.impacted}
-        description={run.impact.truncated ? "Showing 200 of many; analysis capped" : undefined}
+        {...(run.impact.truncated ? { description: "Showing 200 of many; analysis capped" } : {})}
       >
         {impactGroups.size === 0 ? (
           <p className="text-[13px] text-[var(--text-muted)]">

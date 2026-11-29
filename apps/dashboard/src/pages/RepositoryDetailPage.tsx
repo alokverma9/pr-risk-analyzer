@@ -224,11 +224,9 @@ export function RepositoryDetailPage(): ReactNode {
             <KpiCard
               label={COPY.repoDetail.kpis.avgRisk}
               value={formatScore(summary.risk.avgScore)}
-              subLabel={
-                scoreToRiskLevel(summary.risk.avgScore) !== null
-                  ? COPY.riskLabels[scoreToRiskLevel(summary.risk.avgScore) ?? "low"]
-                  : undefined
-              }
+              {...(scoreToRiskLevel(summary.risk.avgScore) !== null
+                ? { subLabel: COPY.riskLabels[scoreToRiskLevel(summary.risk.avgScore) ?? "low"] }
+                : {})}
               screenReaderText={`Average risk score ${formatScore(summary.risk.avgScore)}.`}
             />
           </div>
