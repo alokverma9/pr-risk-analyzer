@@ -63,6 +63,21 @@ export type {
   TerminalRunStatus,
 } from "./repositories/runs.js";
 
+export * as stats from "./repositories/stats.js";
+export type {
+  LatencyTimeseriesPoint,
+  RepositoryListItem,
+  RepositoryRunListItem,
+  RepositoryRunsPage,
+  RepositorySummary,
+  RiskTimeseriesPoint,
+  RunCursor,
+  RunDetail,
+  TimeseriesGranularity,
+  TimeseriesMetric,
+  UsageTimeseriesPoint,
+} from "./repositories/stats.js";
+
 export * as usage from "./repositories/usage.js";
 export type {
   RecordUsageInput,
