@@ -3,7 +3,15 @@ import { runs, type DbClient } from "@pra/db";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
 import type { RiskScorer } from "@pra/llm";
 import { parsePrAnalysisJob } from "@pra/queue";
-import { ERROR_CODES, type Logger, ValidationError, WORKER_JOB_TIMEOUT_MS } from "@pra/shared";
+import {
+  createChildLogger,
+  ERROR_CODES,
+  type Logger,
+  type MetricsRegistry,
+  runWithLogContext,
+  ValidationError,
+  WORKER_JOB_TIMEOUT_MS,
+} from "@pra/shared";
 import type { Job } from "bullmq";
 import { CodedUnrecoverableError, toBullMqJobError } from "../errors.js";
 import { fetchDiffStage } from "../pipeline/fetch-diff.js";
@@ -42,6 +50,7 @@ export interface AnalyzePrProcessorDeps {
   jobTimeoutMs?: number | undefined;
   stages?: readonly PipelineStage[] | undefined;
   logger: Logger;
+  metrics?: MetricsRegistry | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -129,6 +138,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
 
     const startedAt = activeRun.startedAt ?? claimTime;
     const queueWaitMs = computeQueueWaitMs(runContext.queuedAt, startedAt);
+    deps.metrics?.queueWaitSeconds.observe(queueWaitMs / 1000);
 
     if (runContext.headSha !== runContext.pullRequest.latestHeadSha) {
       const finishedAt = nowFn();
@@ -139,8 +149,12 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         queueWaitMs,
         durationMs: computeDurationMs(startedAt, finishedAt),
       });
+      deps.metrics?.analysisRunsTotal.inc({ status: "superseded", skip_reason: "none" });
       log.info(
         {
+          deliveryId: runContext.triggerDeliveryId ?? undefined,
+          repo: runContext.pullRequest.repository.fullName,
+          prNumber: runContext.pullRequest.number,
           runHeadSha: runContext.headSha,
           latestHeadSha: runContext.pullRequest.latestHeadSha,
         },
@@ -150,7 +164,8 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
     }
 
     const { owner, repo } = splitRepoFullName(runContext.pullRequest.repository.fullName);
-    const repoLog = log.child({
+    const repoLog = createChildLogger(log, {
+      deliveryId: runContext.triggerDeliveryId ?? undefined,
       repo: runContext.pullRequest.repository.fullName,
       prNumber: runContext.pullRequest.number,
     });
@@ -167,7 +182,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         runContext.pullRequest.repository.installationId,
       );
 
-      ctx = {
+      const pipelineCtx: PipelineContext = {
         runId,
         repositoryId: runContext.repositoryId,
         installationId: runContext.pullRequest.repository.installationId,
@@ -195,23 +210,34 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         riskScorer: deps.riskScorer,
         now: nowFn,
         logger: repoLog,
+        metrics: deps.metrics,
         signal: controller.signal,
         diffOnlyMode: false,
         skippedStages: [],
       };
+      ctx = pipelineCtx;
 
-      const result = await runPipeline(stages, ctx, {
-        beforeStage: async () => {
-          const latest = await runs.findByIdWithContext(deps.db, runId);
-          if (
-            latest === null ||
-            latest.status === "superseded" ||
-            latest.headSha !== latest.pullRequest.latestHeadSha
-          ) {
-            throw new RunSupersededError(runId);
-          }
+      const result = await runWithLogContext(
+        {
+          deliveryId: runContext.triggerDeliveryId ?? undefined,
+          runId,
+          repo: runContext.pullRequest.repository.fullName,
+          prNumber: runContext.pullRequest.number,
         },
-      });
+        () =>
+          runPipeline(stages, pipelineCtx, {
+            beforeStage: async () => {
+              const latest = await runs.findByIdWithContext(deps.db, runId);
+              if (
+                latest === null ||
+                latest.status === "superseded" ||
+                latest.headSha !== latest.pullRequest.latestHeadSha
+              ) {
+                throw new RunSupersededError(runId);
+              }
+            },
+          }),
+      );
 
       const finishedAt = nowFn();
       await runs.finish(deps.db, {
@@ -228,6 +254,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         },
         ...(ctx.commentId !== undefined ? { commentId: ctx.commentId } : {}),
       });
+      deps.metrics?.analysisRunsTotal.inc({ status: "succeeded", skip_reason: "none" });
 
       repoLog.info(
         {
@@ -249,6 +276,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           queueWaitMs,
           durationMs: computeDurationMs(startedAt, finishedAt),
         });
+        deps.metrics?.analysisRunsTotal.inc({ status: "superseded", skip_reason: "none" });
         repoLog.info("Analysis run superseded mid-pipeline");
         return;
       }
@@ -283,6 +311,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           durationMs: computeDurationMs(startedAt, finishedAt),
           ...(commentId !== null ? { commentId } : {}),
         });
+        deps.metrics?.analysisRunsTotal.inc({ status: "skipped", skip_reason: "diff_too_large" });
         repoLog.info("Analysis run skipped due to diff_too_large");
         return;
       }
@@ -316,6 +345,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           durationMs: computeDurationMs(startedAt, finishedAt),
           ...(commentId !== null ? { commentId } : {}),
         });
+        deps.metrics?.analysisRunsTotal.inc({ status: "skipped", skip_reason: "budget_exceeded" });
         repoLog.info("Analysis run skipped due to budget_exceeded");
         return;
       }

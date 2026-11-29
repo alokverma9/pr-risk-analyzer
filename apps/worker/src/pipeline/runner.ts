@@ -41,6 +41,7 @@ export async function runPipeline(
 
     if (outcome === "completed") {
       stageTimings[stage.name] = elapsedMs;
+      ctx.metrics?.analysisDurationSeconds.observe({ stage: stage.name }, elapsedMs / 1000);
     } else {
       ctx.skippedStages.push(stage.name);
     }

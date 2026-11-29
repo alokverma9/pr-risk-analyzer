@@ -16,8 +16,10 @@ import {
 } from "@pra/queue";
 import {
   type AppConfig,
+  createMetricsRegistry,
   DEFAULT_SHUTDOWN_TIMEOUT_MS,
   type Logger,
+  type MetricsRegistry,
   QUEUE_NAMES,
   WORKER_LOCK_DURATION_MS,
   WORKER_MAX_STALLED_COUNT,
@@ -47,6 +49,7 @@ export interface StartWorkerOptions {
   retentionIntervalMs?: number | undefined;
   enableHealthServer?: boolean | undefined;
   enableMaintenanceWorker?: boolean | undefined;
+  metrics?: MetricsRegistry | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -57,7 +60,26 @@ export interface WorkerRuntime {
   dlqQueue: PrAnalysisDlqQueue;
   maintenanceQueue: MaintenanceQueue | null;
   healthServer: HealthServerHandle | null;
+  metrics: MetricsRegistry;
   shutdown(timeoutMs?: number): Promise<void>;
+}
+
+async function refreshQueueDepthMetrics(
+  analysisQueue: PrAnalysisQueue,
+  dlqQueue: PrAnalysisDlqQueue,
+  metrics: MetricsRegistry,
+): Promise<void> {
+  const [analysisCounts, dlqCounts] = await Promise.all([
+    analysisQueue.getJobCounts("waiting", "active", "delayed", "failed"),
+    dlqQueue.getJobCounts("waiting", "delayed", "failed"),
+  ]);
+
+  for (const state of ["waiting", "active", "delayed", "failed"] as const) {
+    metrics.queueDepth.set({ queue: QUEUE_NAMES.PR_ANALYSIS, state }, analysisCounts[state] ?? 0);
+  }
+
+  const dlqTotal = (dlqCounts.waiting ?? 0) + (dlqCounts.delayed ?? 0) + (dlqCounts.failed ?? 0);
+  metrics.dlqDepth.set(dlqTotal);
 }
 
 /**
@@ -66,6 +88,7 @@ export interface WorkerRuntime {
 export async function startWorkerRuntime(options: StartWorkerOptions): Promise<WorkerRuntime> {
   const { config, db, logger } = options;
   const nowFn = options.now ?? (() => new Date());
+  const metrics = options.metrics ?? createMetricsRegistry();
 
   const githubApp =
     options.getInstallationClient === undefined
@@ -74,6 +97,17 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
           privateKey: config.GITHUB_APP_PRIVATE_KEY,
           maxDiffBytes: config.MAX_DIFF_BYTES,
           logger,
+          metrics: {
+            onRequest: (m) => {
+              metrics.githubApiRequestsTotal.inc({
+                route: m.route,
+                status: String(m.status),
+              });
+            },
+            onRateLimit: (m) => {
+              metrics.githubRateLimitRemaining.set(m.remaining);
+            },
+          },
         })
       : undefined;
 
@@ -134,6 +168,7 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     jobTimeoutMs: options.jobTimeoutMs,
     stages: options.stages,
     logger,
+    metrics,
     now: nowFn,
   });
 
@@ -188,6 +223,7 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
         errorMessage: classification.errorMessage,
         finishedAt,
       });
+      metrics.analysisRunsTotal.inc({ status: "failed", skip_reason: "none" });
     } catch (dbError: unknown) {
       logger.error({ err: dbError, runId }, "Failed to mark run as failed in database");
     }
@@ -279,6 +315,9 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
         },
         redis: () => pingRedis(queueRedis),
       },
+      metrics,
+      metricsToken: config.METRICS_TOKEN,
+      onMetricsScrape: () => refreshQueueDepthMetrics(analysisQueue, dlqQueue, metrics),
       logger,
     });
   }
@@ -349,6 +388,7 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     dlqQueue,
     maintenanceQueue,
     healthServer,
+    metrics,
     shutdown,
   };
 }

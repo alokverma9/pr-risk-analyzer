@@ -171,6 +171,23 @@ export const llmStage: PipelineStage = {
     const result = await ctx.riskScorer.score(evidence, {
       signal: ctx.signal,
       onAttempt: async (record) => {
+        ctx.metrics?.llmTokensTotal.inc(
+          { direction: "input", model: record.model },
+          record.inputTokens,
+        );
+        ctx.metrics?.llmTokensTotal.inc(
+          { direction: "output", model: record.model },
+          record.outputTokens,
+        );
+        const costUsdNum = Number(record.costUsd);
+        if (Number.isFinite(costUsdNum)) {
+          ctx.metrics?.llmCostUsdTotal.inc({ model: record.model }, costUsdNum);
+        }
+        ctx.metrics?.llmRequestDurationSeconds.observe(
+          { model: record.model, status: record.status },
+          record.latencyMs / 1000,
+        );
+
         if (ctx.db === undefined) {
           return;
         }

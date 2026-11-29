@@ -14,6 +14,7 @@ import {
   type Database,
 } from "@pra/db";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
+import type { RiskScorer } from "@pra/llm";
 import {
   closeRedisConnection,
   createPrAnalysisQueue,
@@ -82,10 +83,38 @@ function makeMockGithubClient(
       .fn()
       .mockImplementation(() => Promise.resolve(Readable.from([EMPTY_TAR_GZ]))),
     getFileContent: vi.fn(),
-    listIssueComments: vi.fn(),
-    createIssueComment: vi.fn(),
+    listIssueComments: vi.fn().mockResolvedValue([]),
+    createIssueComment: vi.fn().mockResolvedValue({ id: 999 }),
     updateIssueComment: vi.fn(),
     ...overrides,
+  };
+}
+
+function makeMockRiskScorer(): RiskScorer {
+  return {
+    score: vi.fn().mockResolvedValue({
+      assessment: {
+        schemaVersion: 1,
+        score: 25,
+        level: "low",
+        confidence: 0.85,
+        summary: "Low risk change.",
+        categories: {
+          architectural: { score: 20, reasons: [] },
+          breaking_change: { score: 10, reasons: [] },
+          test_coverage: { score: 30, reasons: [] },
+          security_sensitive: { score: 10, reasons: [] },
+        },
+        reasons: [],
+        recommendations: [],
+      },
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      promptVersion: "v1",
+      totalInputTokens: 100,
+      totalOutputTokens: 50,
+      totalCostUsd: "0.001050",
+    }),
   };
 }
 
@@ -250,6 +279,7 @@ describe("worker pipeline & reliability integration (Postgres + Redis)", () => {
       db: database,
       logger: createLogger({ level: "silent" }),
       getInstallationClient: () => Promise.resolve(client),
+      riskScorer: makeMockRiskScorer(),
       enableHealthServer: false,
       enableMaintenanceWorker: false,
     });
@@ -282,6 +312,7 @@ describe("worker pipeline & reliability integration (Postgres + Redis)", () => {
       db: database,
       logger: createLogger({ level: "silent" }),
       getInstallationClient: () => Promise.resolve(client),
+      riskScorer: makeMockRiskScorer(),
       enableHealthServer: false,
       enableMaintenanceWorker: false,
     });
@@ -319,6 +350,7 @@ describe("worker pipeline & reliability integration (Postgres + Redis)", () => {
       db: database,
       logger: createLogger({ level: "silent" }),
       getInstallationClient: () => Promise.resolve(client),
+      riskScorer: makeMockRiskScorer(),
       enableHealthServer: false,
       enableMaintenanceWorker: false,
     });
@@ -479,6 +511,7 @@ describe("worker pipeline & reliability integration (Postgres + Redis)", () => {
       db: database,
       logger: createLogger({ level: "silent" }),
       getInstallationClient: () => Promise.resolve(client),
+      riskScorer: makeMockRiskScorer(),
       enableHealthServer: false,
       enableMaintenanceWorker: false,
     });
@@ -560,6 +593,7 @@ describe("worker pipeline & reliability integration (Postgres + Redis)", () => {
       db: database,
       logger: createLogger({ level: "silent" }),
       getInstallationClient: () => Promise.resolve(makeMockGithubClient({ compareDiff })),
+      riskScorer: makeMockRiskScorer(),
       lockDurationMs: 1_500,
       stalledIntervalMs: 500,
       maxStalledCount: 2,

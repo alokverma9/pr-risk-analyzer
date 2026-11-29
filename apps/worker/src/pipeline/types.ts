@@ -7,7 +7,7 @@ import type {
   GithubPullFile,
 } from "@pra/github";
 import type { RiskScorer, ScoreResult, ValidatedRiskAssessment } from "@pra/llm";
-import type { Logger } from "@pra/shared";
+import type { Logger, MetricsRegistry } from "@pra/shared";
 
 export const STAGE_NAMES = [
   "fetch_diff",
@@ -55,6 +55,7 @@ export interface PipelineContext {
   riskScorer?: RiskScorer | undefined;
   now?: (() => Date) | undefined;
   logger: Logger;
+  metrics?: MetricsRegistry | undefined;
   signal: AbortSignal;
   diff?: GithubDiffResult | undefined;
   pullFiles?: GithubPullFile[] | undefined;
