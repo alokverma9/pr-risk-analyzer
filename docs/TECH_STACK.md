@@ -29,7 +29,7 @@
 | Redis client       | `ioredis`                                                        | version required by BullMQ               | `5.11.1`                                                                           |
 | ORM / migrations   | `prisma` + `@prisma/client`                                      | latest stable                            | `prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`, `pg@8.23.1` |
 | Logging            | `pino` (+ `pino-pretty` dev only)                                | latest                                   | `pino@10.4.0`, `pino-pretty@13.2.0`                                                |
-| Metrics            | `prom-client`                                                    | latest                                   |                                                                                    |
+| Metrics            | `prom-client`                                                    | latest                                   | `15.1.3`                                                                           |
 | GitHub             | `octokit` (App, throttling, retry, paginate)                     | latest                                   | `5.0.5`                                                                            |
 | Diff parsing       | `parse-diff` (replace with own ~100-line parser if unmaintained) | latest                                   | own parser (`packages/analyzer/src/diff-parser.ts`)                                |
 | Tar extraction     | `tar`                                                            | latest                                   | `8.0.2`                                                                            |
@@ -110,32 +110,32 @@
 
 Validated at startup by `packages/shared/src/config.ts` (zod); process exits on invalid config. Mirror in `.env.example` (no real values).
 
-| Variable                                    | Used by     | Description                                    |
-| ------------------------------------------- | ----------- | ---------------------------------------------- |
-| `NODE_ENV`                                  | all         | `development` / `test` / `production`          |
-| `LOG_LEVEL`                                 | all         | `info` default                                 |
-| `PORT`                                      | api         | default `3000`                                 |
-| `PUBLIC_BASE_URL`                           | api         | external URL (OAuth callback, comment links)   |
-| `DATABASE_URL`                              | api, worker | Postgres connection string                     |
-| `REDIS_URL`                                 | api, worker | Redis connection string                        |
-| `GITHUB_APP_ID`                             | api, worker | numeric App ID                                 |
-| `GITHUB_APP_PRIVATE_KEY`                    | worker, api | PEM (supports `\n`-escaped or base64)          |
-| `GITHUB_WEBHOOK_SECRET`                     | api         | current webhook secret                         |
-| `GITHUB_WEBHOOK_SECRET_PREVIOUS`            | api         | optional, for rotation                         |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | api         | App's OAuth credentials (dashboard login)      |
-| `SESSION_TTL_HOURS`                         | api         | default `8`                                    |
-| `METRICS_TOKEN`                             | api, worker | bearer token for `/metrics`                    |
+| Variable                                    | Used by     | Description                                              |
+| ------------------------------------------- | ----------- | -------------------------------------------------------- |
+| `NODE_ENV`                                  | all         | `development` / `test` / `production`                    |
+| `LOG_LEVEL`                                 | all         | `info` default                                           |
+| `PORT`                                      | api         | default `3000`                                           |
+| `PUBLIC_BASE_URL`                           | api         | external URL (OAuth callback, comment links)             |
+| `DATABASE_URL`                              | api, worker | Postgres connection string                               |
+| `REDIS_URL`                                 | api, worker | Redis connection string                                  |
+| `GITHUB_APP_ID`                             | api, worker | numeric App ID                                           |
+| `GITHUB_APP_PRIVATE_KEY`                    | worker, api | PEM (supports `\n`-escaped or base64)                    |
+| `GITHUB_WEBHOOK_SECRET`                     | api         | current webhook secret                                   |
+| `GITHUB_WEBHOOK_SECRET_PREVIOUS`            | api         | optional, for rotation                                   |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | api         | App's OAuth credentials (dashboard login)                |
+| `SESSION_TTL_HOURS`                         | api         | default `8`                                              |
+| `METRICS_TOKEN`                             | api, worker | bearer token for `/metrics`                              |
 | `LLM_PROVIDER`                              | worker      | `anthropic` (default) or `opencode`                      |
 | `ANTHROPIC_API_KEY`                         | worker      | Anthropic key (required when `LLM_PROVIDER=anthropic`)   |
 | `OPENCODE_API_KEY`                          | worker      | OpenCode Zen key (required when `LLM_PROVIDER=opencode`) |
 | `OPENCODE_BASE_URL`                         | worker      | default `https://opencode.ai/zen/v1`                     |
 | `LLM_MODEL`                                 | worker      | e.g. `claude-sonnet-4-5` (verify availability)           |
-| `LLM_MAX_INPUT_TOKENS`                      | worker      | per-call cap                                   |
-| `LLM_MAX_OUTPUT_TOKENS`                     | worker      | per-call cap                                   |
-| `REPO_DAILY_TOKEN_BUDGET`                   | worker      | default per-repo daily budget                  |
-| `WORKER_CONCURRENCY`                        | worker      | default `4`                                    |
-| `JOB_ATTEMPTS`                              | worker      | default `5`                                    |
-| `MAX_DIFF_BYTES`                            | worker      | default 1 MB                                   |
-| `MAX_TARBALL_MB`                            | worker      | default 100                                    |
-| `MAX_GRAPH_FILES`                           | worker      | default 20000                                  |
-| `IMPACT_MAX_DEPTH` / `IMPACT_MAX_NODES`     | worker      | defaults 3 / 200                               |
+| `LLM_MAX_INPUT_TOKENS`                      | worker      | per-call cap                                             |
+| `LLM_MAX_OUTPUT_TOKENS`                     | worker      | per-call cap                                             |
+| `REPO_DAILY_TOKEN_BUDGET`                   | worker      | default per-repo daily budget                            |
+| `WORKER_CONCURRENCY`                        | worker      | default `4`                                              |
+| `JOB_ATTEMPTS`                              | worker      | default `5`                                              |
+| `MAX_DIFF_BYTES`                            | worker      | default 1 MB                                             |
+| `MAX_TARBALL_MB`                            | worker      | default 100                                              |
+| `MAX_GRAPH_FILES`                           | worker      | default 20000                                            |
+| `IMPACT_MAX_DEPTH` / `IMPACT_MAX_NODES`     | worker      | defaults 3 / 200                                         |

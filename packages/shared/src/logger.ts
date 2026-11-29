@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import pino, { type DestinationStream, type Logger as PinoLogger, type LoggerOptions } from "pino";
 
 export type LogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
@@ -64,6 +65,9 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
       paths: [...REDACT_PATHS],
       censor: "[REDACTED]",
     },
+    mixin() {
+      return getLogContext() ?? {};
+    },
     timestamp: pino.stdTimeFunctions.isoTime,
   };
 
@@ -97,4 +101,35 @@ export function createChildLogger(logger: Logger, context: LogContext): Logger {
     }
   }
   return logger.child(bindings);
+}
+
+const logContextStorage = new AsyncLocalStorage<LogContext>();
+
+/**
+ * Runs `fn` within an AsyncLocalStorage log correlation context, merging with any outer context.
+ */
+export function runWithLogContext<T>(context: LogContext, fn: () => T): T {
+  const parent = logContextStorage.getStore();
+  const merged: LogContext = { ...parent };
+  for (const [key, value] of Object.entries(context)) {
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return logContextStorage.run(merged, fn);
+}
+
+/**
+ * Returns the active AsyncLocalStorage log correlation context, if any.
+ */
+export function getLogContext(): LogContext | undefined {
+  return logContextStorage.getStore();
+}
+
+/**
+ * Enriches `logger` with the active AsyncLocalStorage log correlation context if present.
+ */
+export function withLogContext(logger: Logger): Logger {
+  const context = getLogContext();
+  return context !== undefined ? createChildLogger(logger, context) : logger;
 }

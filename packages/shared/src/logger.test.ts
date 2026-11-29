@@ -1,6 +1,6 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createChildLogger, createLogger } from "./index.js";
+import { createChildLogger, createLogger, runWithLogContext } from "./index.js";
 
 function createMemoryLogStream(): { stream: Writable; lines: () => Record<string, unknown>[] } {
   const chunks: string[] = [];
@@ -126,5 +126,33 @@ describe("createLogger", () => {
 
     const prettyLogger = createLogger({ level: "silent", pretty: true });
     expect(prettyLogger.level).toBe("silent");
+  });
+
+  it("injects AsyncLocalStorage correlation context into logs via runWithLogContext", async () => {
+    const { stream, lines } = createMemoryLogStream();
+    const logger = createLogger({ level: "info", destination: stream });
+
+    await runWithLogContext(
+      {
+        deliveryId: "del-async-1",
+        runId: "run-async-2",
+        repo: "acme/widget",
+        prNumber: 99,
+      },
+      async () => {
+        await Promise.resolve();
+        logger.info("inside async context");
+      },
+    );
+
+    const parsed = lines();
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      deliveryId: "del-async-1",
+      runId: "run-async-2",
+      repo: "acme/widget",
+      prNumber: 99,
+      msg: "inside async context",
+    });
   });
 });
