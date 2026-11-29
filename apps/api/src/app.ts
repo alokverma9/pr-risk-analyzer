@@ -52,6 +52,9 @@ export function buildApp(deps: BuildAppDeps): AppFastifyInstance {
     requestIdHeader: "x-request-id",
     logController: new fastify.LogController({ requestIdLogLabel: "requestId" }),
     genReqId: () => randomUUID(),
+    // Trust the reverse proxy (e.g. Caddy) in production so rate limiting uses
+    // real client IPs from X-Forwarded-For (SECURITY H-04).
+    trustProxy: deps.config.TRUST_PROXY ?? false,
   });
 
   app.setValidatorCompiler(validatorCompiler);

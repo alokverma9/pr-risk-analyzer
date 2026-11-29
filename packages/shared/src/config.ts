@@ -137,6 +137,21 @@ export const envSchema = z
     MAX_GRAPH_FILES: positiveIntFromEnv(DEFAULT_MAX_GRAPH_FILES),
     IMPACT_MAX_DEPTH: positiveIntFromEnv(DEFAULT_IMPACT_MAX_DEPTH),
     IMPACT_MAX_NODES: positiveIntFromEnv(DEFAULT_IMPACT_MAX_NODES),
+    // Set to "1" or "true" behind a trusted reverse proxy (e.g. Caddy) so that
+    // X-Forwarded-For is used for real client IPs in rate limiting (H-04).
+    // Accepts "true" (trust all), "false" / empty (direct), or a hop count string like "1".
+    // The value is passed verbatim to Fastify's trustProxy option.
+    TRUST_PROXY: z.preprocess(
+      emptyStringToUndefined,
+      z
+        .union([z.literal("true"), z.literal("false"), z.string().min(1)])
+        .transform((v): boolean | string => {
+          if (v === "true") return true;
+          if (v === "false") return false;
+          return v;
+        })
+        .optional(),
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.LLM_PROVIDER === "anthropic" && data.ANTHROPIC_API_KEY === undefined) {

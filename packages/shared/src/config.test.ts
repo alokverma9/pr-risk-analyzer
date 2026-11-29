@@ -198,4 +198,12 @@ describe("loadConfig", () => {
     delete missingAnthropicKey.ANTHROPIC_API_KEY;
     expect(() => loadConfig(missingAnthropicKey)).toThrow(/ANTHROPIC_API_KEY/);
   });
+
+  it("parses TRUST_PROXY as boolean, hop count string, or undefined when empty", () => {
+    expect(loadConfig(makeValidEnv()).TRUST_PROXY).toBeUndefined();
+    expect(loadConfig(makeValidEnv({ TRUST_PROXY: "" })).TRUST_PROXY).toBeUndefined();
+    expect(loadConfig(makeValidEnv({ TRUST_PROXY: "true" })).TRUST_PROXY).toBe(true);
+    expect(loadConfig(makeValidEnv({ TRUST_PROXY: "false" })).TRUST_PROXY).toBe(false);
+    expect(loadConfig(makeValidEnv({ TRUST_PROXY: "1" })).TRUST_PROXY).toBe("1");
+  });
 });

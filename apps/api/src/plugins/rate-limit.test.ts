@@ -113,4 +113,50 @@ describe("API rate limits (API_SPEC §6)", () => {
     });
     expect(otherSession.statusCode).toBe(200);
   });
+
+  it("uses X-Forwarded-For for IP rate limiting when TRUST_PROXY is enabled (H-04)", async () => {
+    const config = loadConfig({
+      NODE_ENV: "test",
+      LOG_LEVEL: "silent",
+      PUBLIC_BASE_URL: "http://localhost:3000",
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/pr_risk_analyzer",
+      REDIS_URL: "redis://127.0.0.1:6379",
+      GITHUB_APP_ID: "123456",
+      GITHUB_APP_PRIVATE_KEY: Buffer.from(TEST_PEM, "utf8").toString("base64"),
+      GITHUB_WEBHOOK_SECRET: "test-webhook-secret",
+      GITHUB_CLIENT_ID: "Iv1.testclientid",
+      GITHUB_CLIENT_SECRET: "test-client-secret",
+      METRICS_TOKEN: "api-metrics-secret",
+      ANTHROPIC_API_KEY: "test-anthropic-key-placeholder",
+      TRUST_PROXY: "true",
+    });
+    const app = buildApp({
+      config,
+      logger: createLogger({ level: "silent" }),
+    });
+    apps.push(app);
+
+    for (let i = 0; i < 20; i += 1) {
+      const res = await app.inject({
+        method: "GET",
+        url: "/auth/github/login",
+        headers: { "x-forwarded-for": "198.51.100.10" },
+      });
+      expect(res.statusCode).toBe(302);
+    }
+
+    const blockedFirstIp = await app.inject({
+      method: "GET",
+      url: "/auth/github/login",
+      headers: { "x-forwarded-for": "198.51.100.10" },
+    });
+    expect(blockedFirstIp.statusCode).toBe(429);
+
+    const allowedSecondIp = await app.inject({
+      method: "GET",
+      url: "/auth/github/login",
+      headers: { "x-forwarded-for": "198.51.100.11" },
+    });
+    expect(allowedSecondIp.statusCode).toBe(302);
+  });
 });
