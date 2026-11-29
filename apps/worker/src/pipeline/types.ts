@@ -6,6 +6,7 @@ import type {
   GithubInstallationClient,
   GithubPullFile,
 } from "@pra/github";
+import type { RiskScorer, ScoreResult, ValidatedRiskAssessment } from "@pra/llm";
 import type { Logger } from "@pra/shared";
 
 export const STAGE_NAMES = [
@@ -33,6 +34,10 @@ export interface PipelineContext {
   pullNumber: number;
   baseSha: string;
   headSha: string;
+  pullRequestTitle?: string | undefined;
+  pullRequestAuthor?: string | undefined;
+  baseRef?: string | undefined;
+  headRef?: string | undefined;
   maxDiffBytes: number;
   maxTarballMb?: number | undefined;
   maxGraphFiles?: number | undefined;
@@ -40,8 +45,12 @@ export interface PipelineContext {
   impactMaxNodes?: number | undefined;
   maxSurfaceFiles?: number | undefined;
   maxSurfaceFileBytes?: number | undefined;
+  llmMaxInputTokens?: number | undefined;
+  dailyTokenBudget?: number | undefined;
   db?: DbClient | undefined;
   githubClient: GithubInstallationClient;
+  riskScorer?: RiskScorer | undefined;
+  now?: (() => Date) | undefined;
   logger: Logger;
   signal: AbortSignal;
   diff?: GithubDiffResult | undefined;
@@ -53,6 +62,9 @@ export interface PipelineContext {
   moduleGraph?: ModuleGraph | undefined;
   impactResult?: ImpactResult | undefined;
   signals?: AnalysisSignals | undefined;
+  riskAssessment?: ValidatedRiskAssessment | undefined;
+  scoreResult?: ScoreResult | undefined;
+  evidenceTruncated?: boolean | undefined;
   diffOnlyMode: boolean;
   diffOnlyReason?: string | undefined;
   skippedStages: StageName[];

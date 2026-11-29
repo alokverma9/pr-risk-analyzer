@@ -25,7 +25,7 @@
     "db:generate": "pnpm --filter @pra/db db:generate",
     "db:migrate": "pnpm --filter @pra/db db:migrate",
     "db:seed": "pnpm --filter @pra/db db:seed",
-    "eval": "echo 'eval script not configured yet (Phase 8)'",
+    "eval": "tsx --env-file-if-exists=.env scripts/eval.ts",
     "prepare": "husky"
   },
   "lint-staged": {

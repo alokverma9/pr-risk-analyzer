@@ -13,6 +13,7 @@
     "@pra/analyzer": "workspace:*",
     "@pra/db": "workspace:*",
     "@pra/github": "workspace:*",
+    "@pra/llm": "workspace:*",
     "@pra/queue": "workspace:*",
     "@pra/shared": "workspace:*",
     "bullmq": "5.81.6",

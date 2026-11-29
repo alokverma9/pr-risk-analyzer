@@ -64,7 +64,7 @@ describe("pipeline runner & fetch_diff", () => {
 
     expect(ctx.diff?.byteLength).toBe(26);
     expect(result.stageTimings).toEqual({ fetch_diff: 15 });
-    expect(result.skippedStages).toEqual(["llm", "post_comment"]);
+    expect(result.skippedStages).toEqual(["post_comment"]);
   });
 
   it("falls back to listPullFiles when compareDiff throws DiffTooLargeError", async () => {

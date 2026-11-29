@@ -1,5 +1,6 @@
 import { runs, type Database } from "@pra/db";
 import { cleanupStaleTempDirs, createGithubApp, type GithubInstallationClient } from "@pra/github";
+import { createRiskScorer, type RiskScorer } from "@pra/llm";
 import {
   closeRedisConnection,
   createMaintenanceQueue,
@@ -35,6 +36,7 @@ export interface StartWorkerOptions {
   logger: Logger;
   getInstallationClient?:
     ((installationId: bigint) => Promise<GithubInstallationClient>) | undefined;
+  riskScorer?: RiskScorer | undefined;
   stages?: readonly PipelineStage[] | undefined;
   lockDurationMs?: number | undefined;
   stalledIntervalMs?: number | undefined;
@@ -105,6 +107,17 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     logger.info({ removedStaleDirs }, "Cleaned up stale worker temp directories");
   }
 
+  const riskScorer =
+    options.riskScorer ??
+    createRiskScorer({
+      provider: config.LLM_PROVIDER,
+      model: config.LLM_MODEL,
+      maxOutputTokens: config.LLM_MAX_OUTPUT_TOKENS,
+      anthropicApiKey: config.ANTHROPIC_API_KEY,
+      opencodeApiKey: config.OPENCODE_API_KEY,
+      opencodeBaseUrl: config.OPENCODE_BASE_URL,
+    });
+
   const processAnalyzePr = createAnalyzePrProcessor({
     db: db.client,
     getInstallationClient,
@@ -113,6 +126,9 @@ export async function startWorkerRuntime(options: StartWorkerOptions): Promise<W
     maxGraphFiles: config.MAX_GRAPH_FILES,
     impactMaxDepth: config.IMPACT_MAX_DEPTH,
     impactMaxNodes: config.IMPACT_MAX_NODES,
+    llmMaxInputTokens: config.LLM_MAX_INPUT_TOKENS,
+    repoDailyTokenBudget: config.REPO_DAILY_TOKEN_BUDGET,
+    riskScorer,
     jobTimeoutMs: options.jobTimeoutMs,
     stages: options.stages,
     logger,

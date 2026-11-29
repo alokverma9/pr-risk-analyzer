@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { runs, type DbClient } from "@pra/db";
 import { DiffTooLargeError, type GithubInstallationClient } from "@pra/github";
+import type { RiskScorer } from "@pra/llm";
 import { parsePrAnalysisJob } from "@pra/queue";
 import { ERROR_CODES, type Logger, ValidationError, WORKER_JOB_TIMEOUT_MS } from "@pra/shared";
 import type { Job } from "bullmq";
@@ -8,6 +9,7 @@ import { CodedUnrecoverableError, toBullMqJobError } from "../errors.js";
 import { fetchDiffStage } from "../pipeline/fetch-diff.js";
 import { fetchRepoStage } from "../pipeline/fetch-repo.js";
 import { impactStage } from "../pipeline/impact.js";
+import { BudgetExceededError, llmStage } from "../pipeline/llm.js";
 import { parseGraphStage } from "../pipeline/parse-graph.js";
 import { placeholderStages } from "../pipeline/placeholders.js";
 import { runPipeline } from "../pipeline/runner.js";
@@ -29,6 +31,9 @@ export interface AnalyzePrProcessorDeps {
   maxGraphFiles?: number | undefined;
   impactMaxDepth?: number | undefined;
   impactMaxNodes?: number | undefined;
+  llmMaxInputTokens?: number | undefined;
+  repoDailyTokenBudget?: number | undefined;
+  riskScorer?: RiskScorer | undefined;
   jobTimeoutMs?: number | undefined;
   stages?: readonly PipelineStage[] | undefined;
   logger: Logger;
@@ -67,6 +72,7 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
     parseGraphStage,
     impactStage,
     signalsStage,
+    llmStage,
     ...placeholderStages,
   ];
 
@@ -165,13 +171,22 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
         pullNumber: runContext.pullRequest.number,
         baseSha: runContext.baseSha,
         headSha: runContext.headSha,
+        pullRequestTitle: runContext.pullRequest.title,
+        pullRequestAuthor: runContext.pullRequest.authorLogin,
+        baseRef: runContext.pullRequest.baseRef,
+        headRef: runContext.pullRequest.headRef,
         maxDiffBytes: deps.maxDiffBytes,
         maxTarballMb: deps.maxTarballMb,
         maxGraphFiles: deps.maxGraphFiles,
         impactMaxDepth: deps.impactMaxDepth,
         impactMaxNodes: deps.impactMaxNodes,
+        llmMaxInputTokens: deps.llmMaxInputTokens,
+        dailyTokenBudget:
+          runContext.pullRequest.repository.dailyTokenBudget ?? deps.repoDailyTokenBudget,
         db: deps.db,
         githubClient,
+        riskScorer: deps.riskScorer,
+        now: nowFn,
         logger: repoLog,
         signal: controller.signal,
         diffOnlyMode: false,
@@ -241,6 +256,20 @@ export function createAnalyzePrProcessor(deps: AnalyzePrProcessorDeps) {
           durationMs: computeDurationMs(startedAt, finishedAt),
         });
         repoLog.info("Analysis run skipped due to diff_too_large");
+        return;
+      }
+
+      if (error instanceof BudgetExceededError) {
+        const finishedAt = nowFn();
+        await runs.finish(deps.db, {
+          runId,
+          status: "skipped",
+          skipReason: "budget_exceeded",
+          finishedAt,
+          queueWaitMs,
+          durationMs: computeDurationMs(startedAt, finishedAt),
+        });
+        repoLog.info("Analysis run skipped due to budget_exceeded");
         return;
       }
 
