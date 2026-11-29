@@ -101,58 +101,120 @@ export async function ingestPullRequestWebhook(
   const getNow = deps.now ?? (() => new Date());
   const payloadSha256 = sha256Hex(ctx.rawBody);
 
-  const plan = await deps.db.$transaction<TxPlan>(async (tx) => {
-    const { inserted } = await deliveries.insertIfAbsent(tx, {
-      deliveryId: ctx.deliveryId,
-      event: ctx.event,
-      action: payload.action,
-      installationId: payload.installation.id,
-      repositoryId: payload.repository.id,
-      payloadSha256,
-      payload: ctx.rawJson,
-    });
-
-    if (!inserted) {
-      const existingDelivery = await tx.webhookDelivery.findUnique({
-        where: { deliveryId: ctx.deliveryId },
+  const plan = await deps.db.$transaction<TxPlan>(
+    async (tx) => {
+      const { inserted } = await deliveries.insertIfAbsent(tx, {
+        deliveryId: ctx.deliveryId,
+        event: ctx.event,
+        action: payload.action,
+        installationId: payload.installation.id,
+        repositoryId: payload.repository.id,
+        payloadSha256,
+        payload: ctx.rawJson,
       });
 
-      if (existingDelivery?.status === "failed") {
-        const failedRun = await tx.analysisRun.findFirst({
-          where: {
-            triggerDeliveryId: ctx.deliveryId,
-            status: "queued",
-          },
-          select: { id: true },
+      if (!inserted) {
+        const existingDelivery = await tx.webhookDelivery.findUnique({
+          where: { deliveryId: ctx.deliveryId },
         });
 
-        if (failedRun !== null) {
-          return { kind: "enqueue", runId: failedRun.id };
+        if (existingDelivery?.status === "failed") {
+          const failedRun = await tx.analysisRun.findFirst({
+            where: {
+              triggerDeliveryId: ctx.deliveryId,
+              status: "queued",
+            },
+            select: { id: true },
+          });
+
+          if (failedRun !== null) {
+            return { kind: "enqueue", runId: failedRun.id };
+          }
         }
+
+        return { kind: "response", response: { status: "duplicate" } };
       }
 
-      return { kind: "response", response: { status: "duplicate" } };
-    }
-
-    const installationStatus = await ensureActiveInstallation(tx, {
-      id: payload.installation.id,
-      accountLogin: deriveRepoOwner(payload),
-      accountType: payload.repository.owner?.type ?? "User",
-    });
-
-    if (installationStatus !== "active") {
-      await deliveries.markStatus(tx, {
-        deliveryId: ctx.deliveryId,
-        status: "ignored",
-        processedAt: getNow(),
+      const installationStatus = await ensureActiveInstallation(tx, {
+        id: payload.installation.id,
+        accountLogin: deriveRepoOwner(payload),
+        accountType: payload.repository.owner?.type ?? "User",
       });
-      return {
-        kind: "response",
-        response: { status: "ignored", reason: "installation_inactive" },
-      };
-    }
 
-    if (payload.action === "closed") {
+      if (installationStatus !== "active") {
+        await deliveries.markStatus(tx, {
+          deliveryId: ctx.deliveryId,
+          status: "ignored",
+          processedAt: getNow(),
+        });
+        return {
+          kind: "response",
+          response: { status: "ignored", reason: "installation_inactive" },
+        };
+      }
+
+      if (payload.action === "closed") {
+        await repositories.upsert(tx, {
+          id: payload.repository.id,
+          installationId: payload.installation.id,
+          fullName: payload.repository.full_name,
+          defaultBranch: payload.repository.default_branch,
+          isPrivate: payload.repository.private,
+        });
+
+        const pr = await pullRequests.upsert(tx, {
+          repositoryId: payload.repository.id,
+          number: payload.number,
+          title: payload.pull_request.title,
+          authorLogin: payload.pull_request.user?.login ?? "ghost",
+          baseRef: payload.pull_request.base.ref,
+          headRef: payload.pull_request.head.ref,
+          latestHeadSha: payload.pull_request.head.sha,
+          state: payload.pull_request.merged ? "merged" : "closed",
+          isDraft: payload.pull_request.draft,
+        });
+
+        await runs.supersedeOlder(tx, {
+          pullRequestId: pr.id,
+          statuses: ["queued"],
+          finishedAt: getNow(),
+        });
+
+        await deliveries.markStatus(tx, {
+          deliveryId: ctx.deliveryId,
+          status: "ignored",
+          processedAt: getNow(),
+        });
+        return {
+          kind: "response",
+          response: { status: "ignored", reason: "action_not_handled" },
+        };
+      }
+
+      if (!ANALYZED_PR_ACTIONS.has(payload.action)) {
+        await deliveries.markStatus(tx, {
+          deliveryId: ctx.deliveryId,
+          status: "ignored",
+          processedAt: getNow(),
+        });
+        return {
+          kind: "response",
+          response: { status: "ignored", reason: "action_not_handled" },
+        };
+      }
+
+      if (payload.pull_request.draft) {
+        await deliveries.markStatus(tx, {
+          deliveryId: ctx.deliveryId,
+          status: "ignored",
+          processedAt: getNow(),
+        });
+        return {
+          kind: "response",
+          response: { status: "ignored", reason: "draft_pr" },
+        };
+      }
+
       await repositories.upsert(tx, {
         id: payload.repository.id,
         installationId: payload.installation.id,
@@ -169,88 +231,29 @@ export async function ingestPullRequestWebhook(
         baseRef: payload.pull_request.base.ref,
         headRef: payload.pull_request.head.ref,
         latestHeadSha: payload.pull_request.head.sha,
-        state: payload.pull_request.merged ? "merged" : "closed",
-        isDraft: payload.pull_request.draft,
+        state: payload.pull_request.state,
+        isDraft: false,
       });
 
       await runs.supersedeOlder(tx, {
         pullRequestId: pr.id,
-        statuses: ["queued"],
+        excludeHeadSha: payload.pull_request.head.sha,
         finishedAt: getNow(),
       });
 
-      await deliveries.markStatus(tx, {
-        deliveryId: ctx.deliveryId,
-        status: "ignored",
-        processedAt: getNow(),
+      const { run } = await runs.createIfAbsent(tx, {
+        pullRequestId: pr.id,
+        repositoryId: payload.repository.id,
+        headSha: payload.pull_request.head.sha,
+        baseSha: payload.pull_request.base.sha,
+        triggerDeliveryId: ctx.deliveryId,
+        analyzerVersion: ANALYZER_VERSION,
       });
-      return {
-        kind: "response",
-        response: { status: "ignored", reason: "action_not_handled" },
-      };
-    }
 
-    if (!ANALYZED_PR_ACTIONS.has(payload.action)) {
-      await deliveries.markStatus(tx, {
-        deliveryId: ctx.deliveryId,
-        status: "ignored",
-        processedAt: getNow(),
-      });
-      return {
-        kind: "response",
-        response: { status: "ignored", reason: "action_not_handled" },
-      };
-    }
-
-    if (payload.pull_request.draft) {
-      await deliveries.markStatus(tx, {
-        deliveryId: ctx.deliveryId,
-        status: "ignored",
-        processedAt: getNow(),
-      });
-      return {
-        kind: "response",
-        response: { status: "ignored", reason: "draft_pr" },
-      };
-    }
-
-    await repositories.upsert(tx, {
-      id: payload.repository.id,
-      installationId: payload.installation.id,
-      fullName: payload.repository.full_name,
-      defaultBranch: payload.repository.default_branch,
-      isPrivate: payload.repository.private,
-    });
-
-    const pr = await pullRequests.upsert(tx, {
-      repositoryId: payload.repository.id,
-      number: payload.number,
-      title: payload.pull_request.title,
-      authorLogin: payload.pull_request.user?.login ?? "ghost",
-      baseRef: payload.pull_request.base.ref,
-      headRef: payload.pull_request.head.ref,
-      latestHeadSha: payload.pull_request.head.sha,
-      state: payload.pull_request.state,
-      isDraft: false,
-    });
-
-    await runs.supersedeOlder(tx, {
-      pullRequestId: pr.id,
-      excludeHeadSha: payload.pull_request.head.sha,
-      finishedAt: getNow(),
-    });
-
-    const { run } = await runs.createIfAbsent(tx, {
-      pullRequestId: pr.id,
-      repositoryId: payload.repository.id,
-      headSha: payload.pull_request.head.sha,
-      baseSha: payload.pull_request.base.sha,
-      triggerDeliveryId: ctx.deliveryId,
-      analyzerVersion: ANALYZER_VERSION,
-    });
-
-    return { kind: "enqueue", runId: run.id };
-  });
+      return { kind: "enqueue", runId: run.id };
+    },
+    { maxWait: 15_000, timeout: 20_000 },
+  );
 
   if (plan.kind === "response") {
     return plan.response;
