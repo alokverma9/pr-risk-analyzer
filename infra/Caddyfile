@@ -1,0 +1,45 @@
+# Caddyfile — production reverse proxy for PR Risk Analyzer
+# Replace YOUR_DOMAIN with the actual domain (e.g. pra.example.com)
+# Caddy auto-provisions TLS certificates via ACME (Let's Encrypt/ZeroSSL).
+#
+# To use a custom domain: set PUBLIC_BASE_URL=https://YOUR_DOMAIN in your env file.
+
+{
+    # Admin API: disabled in production for security
+    admin off
+
+    # Optional: use a specific ACME email for certificate notifications
+    # email admin@YOUR_DOMAIN
+}
+
+YOUR_DOMAIN {
+    # Encode responses (gzip/zstd)
+    encode gzip zstd
+
+    # Proxy everything to the API service on the internal network
+    # Caddy sets X-Forwarded-For with the real client IP; api reads it via trustProxy.
+    reverse_proxy api:3000 {
+        # Pass real client IP for rate limiting (H-04)
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Real-IP {remote_host}
+
+        # Health check: Caddy will not send traffic to an unhealthy backend
+        health_uri /readyz
+        health_interval 15s
+        health_timeout  5s
+    }
+
+    # Security headers (belt-and-suspenders; API also sets these via helmet)
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options    "nosniff"
+        X-Frame-Options           "DENY"
+        Referrer-Policy           "no-referrer"
+    }
+
+    # Access log (structured JSON)
+    log {
+        output stdout
+        format json
+    }
+}

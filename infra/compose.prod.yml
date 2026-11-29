@@ -1,0 +1,168 @@
+# Production Docker Compose stack
+#
+# Usage:
+#   docker compose -f infra/compose.prod.yml --env-file /path/to/prod.env up -d
+#
+# All secrets come from the env file or platform secret store – never hardcoded here.
+# Images use immutable vX.Y.Z tags, never `latest`.
+
+name: pr-risk-analyzer
+
+networks:
+  internal:
+    driver: bridge
+    internal: true # Postgres and Redis are not reachable from the host
+  proxy:
+    driver: bridge # Caddy ↔ api
+
+services:
+  # ── One-shot: apply pending migrations before api/worker start ───────────────
+  migrate:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-owner}/pr-risk-analyzer-api:${IMAGE_TAG:?IMAGE_TAG must be set}
+    entrypoint:
+      [
+        "packages/db/node_modules/.bin/prisma",
+        "migrate",
+        "deploy",
+        "--config",
+        "packages/db/prisma.config.ts",
+      ]
+    environment:
+      DATABASE_URL: ${DATABASE_MIGRATION_URL:-${DATABASE_URL:?}}
+      NODE_ENV: production
+    networks:
+      - internal
+    restart: "no"
+    # Security hardening
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+
+  # ── API + dashboard SPA ──────────────────────────────────────────────────────
+  api:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-owner}/pr-risk-analyzer-api:${IMAGE_TAG:?IMAGE_TAG must be set}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:?}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?}
+      GITHUB_WEBHOOK_SECRET_PREVIOUS: ${GITHUB_WEBHOOK_SECRET_PREVIOUS:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-8}
+      METRICS_TOKEN: ${METRICS_TOKEN:?}
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-5}
+      LLM_MAX_INPUT_TOKENS: ${LLM_MAX_INPUT_TOKENS:-60000}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-2048}
+      REPO_DAILY_TOKEN_BUDGET: ${REPO_DAILY_TOKEN_BUDGET:-500000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Trust Caddy's X-Forwarded-For so rate limiting uses real client IPs (H-04)
+      TRUST_PROXY: "1"
+    networks:
+      - internal
+      - proxy
+    # No ports published to host — Caddy proxies on the proxy network
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/readyz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # ── Background worker ────────────────────────────────────────────────────────
+  worker:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-owner}/pr-risk-analyzer-worker:${IMAGE_TAG:?IMAGE_TAG must be set}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      WORKER_HTTP_PORT: "9101"
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:?}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?}
+      METRICS_TOKEN: ${METRICS_TOKEN:?}
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-5}
+      LLM_MAX_INPUT_TOKENS: ${LLM_MAX_INPUT_TOKENS:-60000}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-2048}
+      REPO_DAILY_TOKEN_BUDGET: ${REPO_DAILY_TOKEN_BUDGET:-500000}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      JOB_ATTEMPTS: ${JOB_ATTEMPTS:-5}
+      MAX_DIFF_BYTES: ${MAX_DIFF_BYTES:-1048576}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks:
+      - internal
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9101/readyz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # ── Caddy reverse proxy (TLS termination) ────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - proxy
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE # Required to bind ports 80/443
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  caddy_data:
+  caddy_config:
