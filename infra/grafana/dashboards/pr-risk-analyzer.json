@@ -1,0 +1,61 @@
+{
+  "title": "PR Risk Analyzer - Infra & Pipeline",
+  "uid": "pr-risk-analyzer-infra",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Webhook Requests / s",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (event, outcome) (rate(webhook_requests_total[5m]))",
+          "legendFormat": "{{event}} ({{outcome}})"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Analysis Runs / s",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (status, skip_reason) (rate(analysis_runs_total[5m]))",
+          "legendFormat": "{{status}} ({{skip_reason}})"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Queue & DLQ Depth",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "queue_depth",
+          "legendFormat": "{{queue}} {{state}}"
+        },
+        {
+          "expr": "dlq_depth",
+          "legendFormat": "dlq"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "LLM Spend Rate (USD/hr)",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (model) (rate(llm_cost_usd_total[5m])) * 3600",
+          "legendFormat": "{{model}}"
+        }
+      ]
+    }
+  ]
+}
