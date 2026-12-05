@@ -122,7 +122,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Trivy (table, fail on HIGH/CRITICAL with fix)
-        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # v0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.30.0
         with:
           image-ref: >-
             ${{ matrix.image.name == 'api' && env.API_IMAGE || env.WORKER_IMAGE }}@${{ matrix.image.ref }}
@@ -133,7 +133,7 @@ jobs:
           severity: HIGH,CRITICAL
 
       - name: Upload Trivy SARIF to GitHub Security
-        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # v0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.30.0
         if: always()
         with:
           image-ref: >-
