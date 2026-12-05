@@ -15,7 +15,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
+    "@anthropic-ai/sdk": "1.16.0",
     "@pra/shared": "workspace:*",
     "zod": "4.6.7"
   },
